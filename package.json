@@ -1,0 +1,11 @@
+{
+  "name": "ms-training",
+  "version": "1.0.0",
+  "description": "Interactive Microsoft tools training with accounts and saved progress",
+  "private": true,
+  "engines": { "node": ">=22.5.0" },
+  "scripts": {
+    "start": "node --no-warnings server/server.js",
+    "test": "node --no-warnings server/test.js"
+  }
+}
