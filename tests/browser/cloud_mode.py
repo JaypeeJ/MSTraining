@@ -29,6 +29,8 @@ try:
         print('A3 lesson completed:', enter_data()); db = get(MA + '/__db'); print('   saved in database: progress rows', len(db['progress']), '| attempts', db['attempts'], '| best', db['progress'][0]['best'])
         print('A4 second, worse attempt:', enter_data(3)); db = get(MA + '/__db'); print('   best score kept:', db['progress'][0]['best'], '| attempts', db['attempts'])
         pg.goto(A + '/dashboard.html'); pg.wait_for_selector('table.list'); print('A5 history rows on dashboard:', pg.locator('table.list tr').count() - 1)
+        pg.goto(A + '/excel/lesson.html?id=enter-data#challenge'); pg.reload(); pg.click('#go'); pg.click('td[data-ref=A2]'); pg.keyboard.type('Rent'); pg.keyboard.press('Tab'); pg.keyboard.type('950'); pg.keyboard.press('Enter'); pg.wait_for_selector('.done')
+        print('A5b speed run saved to the database as stage:', sorted({r['stage'] for r in get(MA + '/__db')['progress']}))
         pg.click('[data-logout]'); pg.wait_for_url(A + '/'); print('A6 logged out, session cleared:', pg.evaluate("localStorage.getItem('wb.session')") is None)
         pg.goto(A + '/login.html'); pg.fill('input[name=email]', 'a@x.com'); pg.fill('input[name=password]', 'wrongpass1'); pg.click('button.btn'); pg.locator('.msg:not(:empty)').wait_for(); print('A7 wrong password ->', pg.inner_text('.msg'))
         pg.fill('input[name=password]', 'password1'); pg.click('button.btn'); pg.wait_for_url('**/dashboard.html'); print('A8 login ok')

@@ -12,6 +12,8 @@ This is the cloud version. Supabase handles **login** (passwords, email confirma
 1. Open the **SQL Editor**, click **New query**, paste the whole of `supabase/schema.sql`, and click **Run**.
 2. Open the **Table Editor**. You should see `progress` and `attempts`, each marked as having **RLS enabled**. If RLS is not enabled, stop and re-run the script.
 
+If you ran an older version of `schema.sql` earlier, run the new one again. It is safe to repeat and it upgrades the tables for the timed speed-run stage.
+
 ## 3. Configure login
 1. In **Authentication**, open the **Email** sign-in settings. Turn **Confirm email** on, and set the minimum password length to 8.
 2. In **Authentication → URL Configuration**, set **Site URL** to your final website address (you get it in step 6; come back and update it). Add that address with `/*` on the end to **Redirect URLs**. For testing on your own computer, also add `http://localhost:3000/*`.

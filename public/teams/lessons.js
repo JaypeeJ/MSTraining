@@ -1,6 +1,6 @@
 (function () {
-// check(s): s.posts [{id,channel,author,text,mentions,replyTo}], s.mine() posts by You
-const T_SETUP = posts => ({ channels: ['General', 'Projects', 'Social'], people: ['Ana', 'Ben', 'Cy'], posts });
+// check(s): s.posts [{id,channel,author,text,mentions,replyTo,reactions?,file?,meeting?}], s.mine(), s.files, s.meetings [{title,attendees,channel}]
+const T_SETUP = (posts, files) => ({ channels: ['General', 'Projects', 'Social'], people: ['Ana', 'Ben', 'Cy'], posts, files: files || [] });
 const tp = (id, channel, author, text) => ({ id, channel, author, text, mentions: [], replyTo: null });
 const TEAMS_LESSONS = [
   {
@@ -35,6 +35,39 @@ const TEAMS_LESSONS = [
     guided: { task: 'Answer Ben in his thread: <b>I do, sending now.</b>', steps: ['Click Reply under Ben\'s question.', 'Type your answer.', 'Press Enter.'], par: 2, setup: T_SETUP([tp('p5', 'General', 'Ben', 'Who has the Q4 numbers?'), tp('p6', 'General', 'Cy', 'Lunch at noon?')]), check: s => s.posts.some(p => p.author === 'You' && p.replyTo === 'p5' && /sending now/i.test(p.text)) && !s.mine().some(p => !p.replyTo) },
     unguided: { task: 'Answer Cy\'s question in his thread: <b>Almost.</b>', hint: 'Use the Reply button under Cy\'s post.', par: 2, setup: T_SETUP([tp('p5', 'General', 'Ben', 'Who has the Q4 numbers?'), tp('p6', 'General', 'Cy', 'Is the demo ready?')]), check: s => s.posts.some(p => p.author === 'You' && p.replyTo === 'p6' && /almost/i.test(p.text)) && !s.mine().some(p => !p.replyTo) },
     real: 'In Teams, hover over a post and click Reply. Notice how replies collapse under the original post.',
+  },
+  {
+    id: 'reactions', group: 'Conversation', title: 'React instead of replying', time: '5 min',
+    summary: 'A quick acknowledgement that keeps the channel quiet.',
+    why: `<p>Not every message needs a reply. A <b>reaction</b> (a thumbs up, a tick, a question mark) tells the sender you have seen it or agree, without adding a new message for everyone to scroll past.</p>
+      <p>Use reactions for acknowledgements and small signals. Use a <b>reply</b> when you have something to add, a question to answer, or a decision to make. Reactions are not a vote: if you need a decision, ask in a thread.</p>
+      <p>Reacting again removes your reaction, so a mis-click costs nothing.</p>`,
+    quiz: { q: 'Someone posts "Lunch is at 12". You just want them to know you saw it. What is best?', opts: ['React with a thumbs up', 'Reply with "Thanks!"', 'Post a new message saying you saw it'], a: 0 },
+    guided: { task: 'React to Ben\'s post <b>Release is on Monday</b> with a <b>thumbs up</b>.', steps: ['Hover over Ben\'s post and click React.', 'Choose the thumbs up.'], par: 1, setup: T_SETUP([tp('p1', 'General', 'Ben', 'Release is on Monday')]), check: s => { const p = s.posts.find(x => x.id === 'p1'); return !!p && !!p.reactions && (p.reactions['👍'] || []).includes('You') && !s.mine().some(x => !x.reactions); } },
+    unguided: { task: 'Add a <b>question mark</b> reaction to Cy\'s post <b>Who owns the budget?</b> and then a <b>tick</b> reaction to Ana\'s post <b>Deck is ready</b>.', hint: 'Each post has its own React button. Use the question mark on Cy\'s post and the tick on Ana\'s.', par: 2, setup: T_SETUP([tp('p1', 'General', 'Cy', 'Who owns the budget?'), tp('p2', 'General', 'Ana', 'Deck is ready')]), check: s => { const a = s.posts.find(x => x.id === 'p1'), b = s.posts.find(x => x.id === 'p2'); return !!a && !!b && (a.reactions || {})['❓'] && (a.reactions['❓']).includes('You') && (b.reactions || {})['✅'] && (b.reactions['✅']).includes('You') && s.mine().length === 0; }, warn: s => s.posts.some(p => p.reactions && Object.values(p.reactions).some(w => w.includes('You')) && s.mine().length) ? 'A reaction is not a reply. Use reply when you have something to add.' : '' },
+    real: 'In Teams, hover over a message and click the reaction button. Reacting again removes your reaction.',
+  },
+  {
+    id: 'share-file', group: 'Files and meetings', title: 'Share a file in a channel', time: '6 min',
+    summary: 'Share the one copy the team edits, from the Files tab.',
+    why: `<p>Files shared in a channel stay in the channel. Everyone who can see the channel sees the same file, and the <b>Files</b> tab lists every file shared there, so nobody has to dig through old messages.</p>
+      <p>Share a <b>link to one copy</b> rather than sending copies around. Several copies in several chats is how people end up editing the wrong version.</p>
+      <p>Put a short message with the file to say what it is and what you need from people. A file with no explanation makes people guess.</p>`,
+    quiz: { q: 'The team needs to edit the same budget. What is the best way to share it?', opts: ['Share the one file in the channel so everyone edits the same copy', 'Email a copy to each person', 'Save a new copy in every chat'], a: 0 },
+    guided: { task: 'Share the file <b>budget.xlsx</b> in the <b>Projects</b> channel, then check it appears in that channel\'s Files tab.', steps: ['Click the Projects channel.', 'Click the Attach file button and choose budget.xlsx.', 'Open the Files tab to check it is there.'], par: 2, setup: T_SETUP([tp('p1', 'Projects', 'Cy', 'Kickoff notes are ready.')], ['budget.xlsx', 'agenda.docx']), check: s => s.channel === 'Projects' && s.files.includes('budget.xlsx') && s.posts.some(p => p.file === 'budget.xlsx' && p.channel === 'Projects') && s.tab === 'Files' },
+    unguided: { task: 'Share <b>agenda.docx</b> in the <b>General</b> channel with the message <b>Please read before Monday</b>.', hint: 'Attach the file, then post a message in the same channel. Both appear in the feed and in Files.', par: 2, setup: T_SETUP([tp('p1', 'General', 'Ben', 'Welcome to the team!')], ['budget.xlsx', 'agenda.docx']), check: s => s.posts.some(p => p.file === 'agenda.docx' && p.channel === 'General') && s.posts.some(p => /please read before monday/i.test(p.text) && p.channel === 'General') },
+    real: 'In Teams, use the paperclip in the message box to attach a file. Teams stores it in the channel\'s SharePoint folder, so use Files to find it later.',
+  },
+  {
+    id: 'meeting', group: 'Files and meetings', title: 'Start a meeting from a channel', time: '6 min',
+    summary: 'Invite the channel, then say what the meeting is for.',
+    why: `<p>You can start a meeting from a channel, which invites the people who need it and keeps the conversation next to the meeting. The meeting is recorded in the channel, so anyone who missed it can find it.</p>
+      <p>Give it a clear title that says the purpose, such as "Budget decision", not "Meeting". Invite only the people who must attend; everyone else can read the notes afterwards.</p>
+      <p>Use a channel meeting for team topics, and a private chat call for something personal or confidential.</p>`,
+    quiz: { q: 'You want the whole project team to discuss the plan, with the chat kept with it. Where do you start the meeting?', opts: ['From the Projects channel', 'From a private chat with one person', 'In a new channel named Meeting'], a: 0 },
+    guided: { task: 'Start a meeting titled <b>Sprint review</b> in the <b>Projects</b> channel, inviting <b>Ana and Ben</b>.', steps: ['Click the Projects channel.', 'Click Meet and type the title Sprint review.', 'Tick Ana and Ben, then click Start meeting.'], par: 1, setup: T_SETUP([tp('p1', 'Projects', 'Cy', 'Kickoff notes are ready.')], []), check: s => s.meetings.some(m => m.title.trim().toLowerCase() === 'sprint review' && m.channel === 'Projects' && m.attendees.includes('Ana') && m.attendees.includes('Ben')) },
+    unguided: { task: 'Start a meeting titled <b>Budget decision</b> in the <b>General</b> channel, inviting only <b>Cy</b>.', hint: 'Choose the channel first, then the title and only Cy.', par: 1, setup: T_SETUP([tp('p1', 'General', 'Ben', 'Welcome to the team!')], []), check: s => s.meetings.some(m => m.title.trim().toLowerCase() === 'budget decision' && m.channel === 'General' && m.attendees.length === 1 && m.attendees[0] === 'Cy') },
+    real: 'In Teams, open a channel and click Meet, or use the Calendar tab to schedule a channel meeting that stays linked to the conversation.',
   },
 ];
 if (typeof module !== 'undefined') module.exports = TEAMS_LESSONS; else (window.CATALOG = window.CATALOG || {}).teams = { name: 'Teams', lessons: TEAMS_LESSONS };

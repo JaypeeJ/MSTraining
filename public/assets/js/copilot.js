@@ -35,6 +35,10 @@
   class CopilotSim extends Base {
     reset() { this.msgs = []; this.pending = []; }
     load(setup) { this.reset(); this.msgs = JSON.parse(JSON.stringify(setup.msgs || [])).map(m => ({ files: [], ...m })); this.steps = 0; this.keys = 0; if (this.root) { this.app.close(); this.inp.value = ''; } this.render(); }
+    // grounding: does a sentence in a reply come from the file it was asked about?
+    sourced(reply, file) { const src = FILES[file]; if (!src) return false; const r = String(reply || '').toLowerCase(); return src.some(x => r.includes(x.toLowerCase().replace(/\.$/, ''))); }
+    // sensitive data: details that should not be pasted into an AI prompt (card numbers, ids, passwords, health notes)
+    sensitive(prompt) { const p = String(prompt || ''); const hits = []; if (/\b\d{4}[ -]?\d{4}[ -]?\d{4}[ -]?\d{4}\b/.test(p)) hits.push('a card number'); if (/\b\d{3}-\d{2}-\d{4}\b/.test(p)) hits.push('a national ID number'); if (/password|passcode|pin\s*[:=]/i.test(p)) hits.push('a password'); if (/\b(diagnos|medical record|patient|prescription)\w*/i.test(p)) hits.push('health information'); return hits; }
     features(p) { return features(p); } words(t) { return words(t); }
     users() { return this.msgs.filter(m => m.role === 'user'); } ais() { return this.msgs.filter(m => m.role === 'ai').map(m => m.text); }
     lastUser() { const u = this.users(); return u[u.length - 1]; } lastAI() { const a = this.ais(); return a[a.length - 1]; }

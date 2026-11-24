@@ -1,11 +1,16 @@
 (function () {
-// check(s): s.sent() sent messages, s.flagged() ids of flagged messages, s.msgs all messages
+// check(s): s.sent(), s.flagged(), s.msgs, s.get(id), s.inFolder(name) -> ids, s.rules [{field,text,action,folder}], s.folders, s.events, s.lastMeeting(), s.conflicts(ev) -> names busy (empty means free)
 const ME_ = 'me@contoso.com', mail = (id, from, subject, o = {}) => ({ id, folder: 'inbox', from: from + '@contoso.com', to: o.to || [ME_], cc: o.cc || [], subject, body: o.body || 'Hello', attach: !!o.attach, read: false });
 const A = n => n + '@contoso.com', same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
 const SEARCH_SET = [mail('m1', 'ben', 'Team lunch'), mail('m2', 'ben', 'Invoice 4821', { attach: 1 }), mail('m3', 'ana', 'Invoice 4822', { attach: 1 }), mail('m4', 'ben', 'Weekly notes'), mail('m5', 'cy', 'Invoice 4823'), mail('m6', 'ben', 'Contract draft', { attach: 1 }), mail('m7', 'ana', 'Holiday dates'), mail('m8', 'ben', 'Photos', { attach: 1 })];
+const ext = (id, from, subject) => ({ id, folder: 'incoming', from, to: [ME_], cc: [], subject, body: 'Hello', attach: false, read: false });
+const ev = (id, title, day, start, end) => ({ id, title, day, start, end, attendees: [] });
+const lunch = [0, 1, 2, 3, 4].map(d => ev('l' + d, 'Lunch', d, 12, 13));
+const nofile = s => (s.sent().some(m => /attach/i.test(m.body) && !m.attach.length) ? 'You wrote about an attachment but sent none. Attach the file before you press Send. (Outlook asks you if you forget.)' : '');
+const broad = s => { const n = s.get('n3'); return n && n.folder !== 'inbox' ? 'Your rule is too broad: it moved a message that should have stayed in the inbox. Make the condition more specific.' : ''; };
 const OUTLOOK_LESSONS = [
   {
-    id: 'compose', title: 'Write and send an email', time: '5 min',
+    id: 'compose', group: 'Email skills', title: 'Write and send an email', time: '5 min',
     summary: 'To, Cc and Bcc, and why the subject line matters.',
     why: `<p><b>To</b> is for the people who must act. <b>Cc</b> is for people who only need to know. <b>Bcc</b> hides recipients from each other, so use it when people should not see one another's addresses.</p>
       <p>The <b>subject</b> is what people scan and what search finds later. Say what the message is and what you need, such as "Budget approval needed by Friday".</p>
@@ -16,7 +21,7 @@ const OUTLOOK_LESSONS = [
     real: 'In Outlook, press Ctrl+Shift+M for a new message. If you cannot see Bcc, open Options > Show Bcc.',
   },
   {
-    id: 'reply', title: 'Reply versus Reply All', time: '6 min',
+    id: 'reply', group: 'Email skills', title: 'Reply versus Reply All', time: '6 min',
     summary: 'Who actually receives your answer, and the mistake to avoid.',
     why: `<p><b>Reply</b> goes to the sender only. <b>Reply All</b> goes to everyone on the original <b>To</b> and <b>Cc</b> lines.</p>
       <p>The rule: Reply All only when everyone on the thread needs your answer. Otherwise you fill other people's inboxes, or send private remarks to a large group.</p>
@@ -27,7 +32,7 @@ const OUTLOOK_LESSONS = [
     real: 'In Outlook, hover over the Reply All button before clicking, and check the To and Cc boxes before you send.',
   },
   {
-    id: 'search-flag', title: 'Search and flag', time: '6 min',
+    id: 'search-flag', group: 'Email skills', title: 'Search and flag', time: '6 min',
     summary: 'Find one message among many with search operators.',
     why: `<p>Scrolling does not scale. <b>Search</b> narrows the list, and <b>operators</b> make it precise. You can combine them with spaces.</p>
       <p><code>from:ben</code> filters by sender, <code>subject:invoice</code> by subject, and <code>hasattachments:yes</code> by attachment. Each extra operator narrows the result further.</p>
@@ -36,6 +41,50 @@ const OUTLOOK_LESSONS = [
     guided: { task: 'Flag the email from <b>Ben</b> with <b>invoice</b> in the subject that has an <b>attachment</b>.', steps: ['Type from:ben hasattachments:yes subject:invoice in the search box and press Enter.', 'Click the one message that is left.', 'Click Flag.'], par: 2, setup: { msgs: SEARCH_SET }, check: s => same(s.flagged(), ['m2']) },
     unguided: { task: 'Flag the <b>invoice</b> email from <b>Cy</b>.', hint: 'Search with from: and subject:, then flag the result.', par: 2, setup: { msgs: SEARCH_SET }, check: s => same(s.flagged(), ['m5']) },
     real: 'In Outlook, click the search box and type from: to see a list of suggestions. Operators work the same way there.',
+  },
+  {
+    id: 'attachments', group: 'Email skills', title: 'Attach files before you send', time: '6 min',
+    summary: 'Attach it, check it, then press Send.',
+    why: `<p>To send a file, <b>attach</b> it to the message before you press Send. A message can carry several files. The paperclip on a message in the list shows that it has attachments.</p>
+      <p>The classic mistake is writing "see the attached" and sending without the file. Outlook watches for the word "attached" and warns you, but do not rely on it: check the attachment list before you send.</p>
+      <p>When other people will <b>edit</b> the file, share a <b>link</b> to a copy kept in OneDrive or SharePoint instead of attaching copies. Then there is only one version.</p>`,
+    quiz: { q: 'Your message says "see the attached" but no file is attached. What should you do?', opts: ['Attach the file, then send', 'Send now and attach it in a second email', 'Delete the word "attached"'], a: 0 },
+    guided: { task: 'Send an email to <b>ben@contoso.com</b> with the subject <b>Budget</b> and the message <b>Please see the attached budget</b>, with <b>budget.xlsx</b> attached.', steps: ['Click New Email.', 'Fill in To, Subject and the message.', 'Choose budget.xlsx, click Attach file, then Send.'], par: 3, setup: { msgs: [mail('m1', 'ana', 'Welcome')], files: ['budget.xlsx', 'agenda.docx', 'photo.jpg'] }, check: s => { const m = s.sent()[0]; return s.sent().length === 1 && same(m.to, [A('ben')]) && m.subject.trim().toLowerCase() === 'budget' && m.body.trim().length > 0 && same(m.attach, ['budget.xlsx']); }, warn: nofile },
+    unguided: { task: 'Email <b>ana@contoso.com</b> with the subject <b>Meeting prep</b> and a short message, with <b>both agenda.docx and photo.jpg</b> attached.', hint: 'Attach one file, then the other, before you press Send.', par: 4, setup: { msgs: [mail('m1', 'ben', 'Welcome')], files: ['budget.xlsx', 'agenda.docx', 'photo.jpg'] }, check: s => { const m = s.sent()[0]; return s.sent().length === 1 && same(m.to, [A('ana')]) && m.subject.trim().toLowerCase() === 'meeting prep' && m.body.trim().length > 0 && same(m.attach, ['agenda.docx', 'photo.jpg']); }, warn: nofile },
+    real: 'In Outlook, use Attach File on the Insert tab, or drag a file into the message. Try Attach File > Browse Cloud Locations to send a link to a OneDrive file instead.',
+  },
+  {
+    id: 'triage', group: 'Inbox management', title: 'Triage your inbox', time: '8 min',
+    summary: 'Decide once: delete, archive, or flag.',
+    why: `<p>The inbox is a <b>to-do list</b>, not a filing cabinet. Handle each message once, with one of four decisions.</p>
+      <p><b>Delete</b> what has no value (promotions, newsletters you never read). <b>Archive</b> what is finished or only for information, so it is out of the way but still searchable. <b>Flag</b> what needs action later, and leave it in the inbox. <b>Reply</b> at once if it takes two minutes.</p>
+      <p>Select a message and use the Delete key or the Archive button. When only the flagged items are left, the inbox is a clear list of what you actually have to do.</p>`,
+    quiz: { q: 'A message needs a reply, but not right now. What is the best way to keep track of it?', opts: ['Flag it and leave it in the inbox', 'Archive it so it is out of the way', 'Delete it and remember it'], a: 0 },
+    guided: { task: '<b>Delete</b> the two promotional messages (Weekly newsletter, Flash sale), <b>archive</b> the two finished or FYI messages (Thanks, all done and FYI: meeting notes), and <b>flag</b> the one that needs your reply. Only that one stays in the inbox.', steps: ['Click each promotional message and press Delete.', 'Click each FYI message and click Archive.', 'Click the budget message and click Flag.'], par: 5, setup: { msgs: [mail('m1', 'news', 'Weekly newsletter'), mail('m2', 'ben', 'Thanks, all done'), mail('m3', 'ana', 'Can you approve the budget?'), mail('m4', 'promo', 'Flash sale: 50% off'), mail('m5', 'cy', 'FYI: meeting notes')] }, check: s => same(s.inFolder('deleted'), ['m1', 'm4']) && same(s.inFolder('archive'), ['m2', 'm5']) && same(s.inFolder('inbox'), ['m3']) && same(s.flagged(), ['m3']) },
+    unguided: { task: '<b>Delete</b> the three junk messages (Weekly digest, You won a prize, Newsletter: October), <b>archive</b> the two finished ones (Invoice paid, Lunch order), and <b>flag</b> the contract message. Only that one stays in the inbox.', hint: 'Delete, Archive and Flag each take one step per message.', par: 6, setup: { msgs: [mail('m1', 'cy', 'Invoice paid'), mail('m2', 'news', 'Weekly digest'), mail('m3', 'ben', 'URGENT: please sign the contract'), mail('m4', 'promo', 'You won a prize!!!'), mail('m5', 'ana', 'Lunch order for Friday'), mail('m6', 'news', 'Newsletter: October')] }, check: s => same(s.inFolder('deleted'), ['m2', 'm4', 'm6']) && same(s.inFolder('archive'), ['m1', 'm5']) && same(s.inFolder('inbox'), ['m3']) && same(s.flagged(), ['m3']) },
+    real: 'In Outlook, select a message and press Delete to delete it, or use the Archive button. Try Quick Steps and the flag menu to set follow-up dates.',
+  },
+  {
+    id: 'rules', group: 'Inbox management', title: 'Sort mail automatically with rules', time: '8 min',
+    summary: 'A condition and an action that run when mail arrives.',
+    why: `<p>A <b>rule</b> sorts mail for you. It has a <b>condition</b> ("from this sender", "this word in the subject") and an <b>action</b> (move to a folder, flag, delete). Outlook applies it automatically whenever new mail arrives.</p>
+      <p>Be <b>specific</b>. A vague condition catches mail it should not. A rule on one letter would move half your inbox. Use a full address or a distinctive word.</p>
+      <p>A rule does not touch mail that arrived before it existed, unless you choose to run it on the inbox now. The destination folder has to exist first, so create it before the rule.</p>`,
+    quiz: { q: 'A rule moves everything from a shop to a folder. When does it do this?', opts: ['Whenever new mail arrives', 'Only when you click it', 'Once a week'], a: 0 },
+    guided: { task: 'Create a rule so messages <b>from news@shop.com</b> are <b>moved to Newsletters</b>. Then click <b>Send/Receive</b>. The shop message should land in Newsletters and the lunch message should stay in the inbox.', steps: ['Click Rules.', 'Choose "is from", type news@shop.com, choose Move and the Newsletters folder, then Create rule.', 'Click Send/Receive.'], par: 3, setup: { msgs: [mail('m1', 'ana', 'Welcome'), mail('m2', 'ben', 'Notes')], folders: ['Newsletters'], incoming: [ext('n1', 'news@shop.com', 'Weekly deals'), ext('n3', 'ana@contoso.com', 'Lunch?')] }, check: s => s.rules.some(r => r.field === 'from' && /news@shop\.com/i.test(r.text) && r.action === 'move' && r.folder === 'Newsletters') && !!s.get('n1') && s.get('n1').folder === 'Newsletters' && !!s.get('n3') && s.get('n3').folder === 'inbox', warn: broad },
+    unguided: { task: 'Create a folder named <b>Invoices</b>, then a rule that moves any message with <b>invoice</b> in the subject into it. Click Send/Receive. Only the invoice message should move.', hint: 'Make the folder first, then the rule (subject contains invoice), then Send/Receive.', par: 5, setup: { msgs: [mail('m1', 'ana', 'Welcome')], folders: [], incoming: [ext('n2', 'billing@vendor.com', 'Invoice 5521'), ext('n3', 'ana@contoso.com', 'Lunch?'), ext('n4', 'ben@contoso.com', 'Notes')] }, check: s => s.rules.some(r => r.field === 'subject' && /invoice/i.test(r.text) && r.action === 'move' && r.folder === 'Invoices') && !!s.get('n2') && s.get('n2').folder === 'Invoices' && !!s.get('n3') && s.get('n3').folder === 'inbox' && !!s.get('n4') && s.get('n4').folder === 'inbox', warn: broad },
+    real: 'In Outlook, right-click a message and choose Rules > Create Rule, or use Home > Rules > Manage Rules and Alerts to edit and reorder them.',
+  },
+  {
+    id: 'calendar', group: 'Calendar', title: 'Schedule a meeting when everyone is free', time: '10 min',
+    summary: 'Use the Scheduling Assistant instead of guessing.',
+    why: `<p>A meeting invitation that clashes with someone's calendar gets declined, moved, or ignored. The <b>Scheduling Assistant</b> shows when each person is busy, so you can pick a time that works for <b>everyone</b>, including you, before you send.</p>
+      <p>Choose the attendees first, then try days and times and watch the assistant. It tells you who has a conflict at the time you picked. Keep the invitation small: only invite the people who need to be there.</p>
+      <p>Give the meeting a title that says its purpose, and keep the length realistic. Thirty minutes is often enough.</p>`,
+    quiz: { q: 'Why check the Scheduling Assistant before sending an invitation?', opts: ['To pick a time when everyone is free', 'To make the invitation look bigger', 'Outlook will not send without it'], a: 0 },
+    guided: { task: 'Schedule a <b>30-minute</b> meeting titled <b>Project sync</b> with <b>Ana and Ben</b> at a time when <b>everyone, including you</b>, is free.', steps: ['Open the Calendar and click New Meeting.', 'Type the title and tick Ana and Ben.', 'Try days and times until the assistant says everyone is free, then Send invitation.'], par: 2, setup: { events: [...lunch, ev('a1', 'Standup', 0, 9, 10), ev('a2', 'Workshop', 1, 10, 12), ev('a3', 'Review', 2, 9, 11), ev('a4', 'Training', 2, 15.5, 17), ev('a5', 'Client calls', 3, 9, 12), ev('a6', 'Planning', 4, 13, 17)], busy: { ana: [{ day: 0, start: 9, end: 12 }, { day: 1, start: 9, end: 10 }, { day: 1, start: 13, end: 15 }, { day: 2, start: 9, end: 12 }, { day: 2, start: 12.5, end: 14 }, { day: 3, start: 13, end: 17 }, { day: 4, start: 9, end: 11 }], ben: [{ day: 0, start: 13, end: 17 }, { day: 1, start: 9, end: 12 }, { day: 1, start: 15, end: 17 }, { day: 2, start: 11, end: 12 }, { day: 2, start: 14.5, end: 16 }, { day: 3, start: 9, end: 10 }, { day: 4, start: 9, end: 13 }], cy: [{ day: 2, start: 14, end: 15 }] } }, check: s => { const e = s.lastMeeting(); return !!e && e.title.trim().toLowerCase() === 'project sync' && same(e.attendees, ['ana', 'ben']) && Math.abs(e.end - e.start - 0.5) < 1e-9 && s.conflicts(e).length === 0; } },
+    unguided: { task: 'Schedule a <b>1-hour</b> meeting titled <b>Planning</b> with <b>Ana, Ben and Cy</b> at a time when <b>everyone, including you</b>, is free.', hint: 'Tick all three people and use the assistant. Only one hour works for all four of you.', par: 2, setup: { events: [...lunch, ev('b1', 'Admin', 0, 9, 11), ev('b2', 'Client visit', 1, 14, 17), ev('b3', 'Review', 2, 9, 10.5), ev('b4', 'Interviews', 3, 9, 10), ev('b5', 'Planning day', 4, 15, 17)], busy: { ana: [{ day: 0, start: 11, end: 15 }, { day: 1, start: 9, end: 11 }, { day: 2, start: 10.5, end: 16 }, { day: 3, start: 10, end: 13 }, { day: 3, start: 15, end: 17 }, { day: 4, start: 9, end: 12 }], ben: [{ day: 0, start: 9, end: 10 }, { day: 0, start: 15, end: 17 }, { day: 1, start: 11, end: 14 }, { day: 2, start: 9, end: 12 }, { day: 3, start: 13.5, end: 15 }, { day: 4, start: 12, end: 15 }], cy: [{ day: 0, start: 10, end: 13 }, { day: 1, start: 9, end: 11 }, { day: 1, start: 15, end: 17 }, { day: 2, start: 12, end: 14 }, { day: 3, start: 9, end: 10 }, { day: 3, start: 14, end: 15 }, { day: 4, start: 9, end: 10 }] } }, check: s => { const e = s.lastMeeting(); return !!e && e.title.trim().toLowerCase() === 'planning' && same(e.attendees, ['ana', 'ben', 'cy']) && Math.abs(e.end - e.start - 1) < 1e-9 && s.conflicts(e).length === 0; } },
+    real: 'In Outlook, open a new meeting, add attendees, and click Scheduling Assistant to see everyone\'s busy times (it needs shared calendars, which work inside an organization). Also try Suggested times.',
   },
 ];
 if (typeof module !== 'undefined') module.exports = OUTLOOK_LESSONS; else (window.CATALOG = window.CATALOG || {}).outlook = { name: 'Outlook', lessons: OUTLOOK_LESSONS };

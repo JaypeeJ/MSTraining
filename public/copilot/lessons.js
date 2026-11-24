@@ -41,6 +41,39 @@ const COPILOT_LESSONS = [
     unguided: { task: 'Ask for the note to be made <b>formal</b>, and put it in <b>bullet points</b>, with a <b>follow-up</b>.', hint: 'A short follow-up is enough. Say formal and bullet points.', par: 1, setup: { msgs: [{ role: 'user', text: 'Write a friendly note to the team about the offsite, in 4 sentences' }, { role: 'ai', text: DRAFT2 }] }, check: s => { const u = s.lastUser(), a = s.lastAI(); return s.users().length >= 2 && /formal/i.test(u.text) && /bullet/i.test(u.text) && /^Dear/.test(a) && bullets(a) >= 2; } },
     real: 'In Copilot, reply to an answer with "shorter" or "more formal" and watch it rework the same text instead of starting again.',
   },
+  {
+    id: 'check-sources', group: 'Using answers safely', title: 'Check an answer against its source', time: '6 min',
+    summary: 'Every claim in an answer should trace back to the file it came from.',
+    why: `<p>An assistant can write fluent text that is not in your file. A figure, a date or a name may be invented. Before you use an answer, check each claim against the source, sentence by sentence.</p>
+      <p>Ask the assistant to work from one named file, and then find the sentence it used. If you cannot find that sentence in the file, do not use the claim.</p>
+      <p>Where a claim matters, such as a number in a report, check it against the original rather than trusting either the answer or your memory.</p>`,
+    quiz: { q: 'An assistant says revenue doubled last year, but your report does not say that. What should you do?', opts: ['Do not use the claim, and check the report', 'Use it, since the assistant sounds sure', 'Ask the assistant to repeat it louder'], a: 0 },
+    guided: { task: 'Ask for a summary of <b>Q3-report.docx</b>, then check that the reply uses the sentence <b>Revenue grew 8% to $4.2M.</b> from the file.', steps: ['Attach Q3-report.docx and ask for a summary.', 'Confirm the revenue sentence in the reply matches the file.'], par: 2, setup: { msgs: [] }, check: s => { const last = s.lastAI() || ''; return s.users().some(u => (u.files || []).includes('Q3-report.docx')) && s.sourced(last, 'Q3-report.docx') && /8%/.test(last); } },
+    unguided: { task: 'Ask for a summary of <b>Budget.xlsx</b>, then find the sentence about hiring. Confirm the reply gives the freeze until March, and does not invent a different date.', hint: 'Attach Budget.xlsx first. The hiring line says the freeze lasts until March.', par: 2, setup: { msgs: [] }, check: s => { const last = s.lastAI() || ''; return s.users().some(u => (u.files || []).includes('Budget.xlsx')) && s.sourced(last, 'Budget.xlsx') && /march/i.test(last) && !/june|april|may|july/i.test(last); } },
+    real: 'In Copilot, after an answer, ask "Which part of the document did you use?" to see the source it relied on, and check that text yourself.',
+  },
+  {
+    id: 'format', group: 'Using answers safely', title: 'Ask for the format you need', time: '6 min',
+    summary: 'Say whether you want bullets, a numbered list, or short sentences.',
+    why: `<p>The same content reads differently as a paragraph, a bullet list, or numbered steps. Name the format in your prompt, so the answer is ready to use rather than something you must rewrite.</p>
+      <p>Be specific about length too. "Three short bullets" gets you a usable list; "a summary" gets an essay you then have to cut down.</p>
+      <p>Check the format once the answer arrives. An assistant may ignore a request, and a reply that is not in the form you asked for needs another prompt.</p>`,
+    quiz: { q: 'You need three bullet points for a slide. Which prompt is best?', opts: ['Summarise the report as three short bullet points', 'Tell me about the report', 'Write everything about the report'], a: 0 },
+    guided: { task: 'Ask for the action items from <b>Meeting-notes</b> as a numbered list.', steps: ['Attach the meeting notes.', 'Ask for action items as a numbered list.'], par: 2, setup: { msgs: [] }, check: s => { const last = s.lastAI() || ''; return s.users().some(u => (u.files || []).some(f => /meeting/i.test(f)) && /numbered|list|action items?/i.test(u.text || '')) && /^\s*1\./m.test(last); } },
+    unguided: { task: 'Ask for <b>three short bullet points</b> summarising <b>Q3-report.docx</b>. Check the reply has exactly three bullets.', hint: 'Name the file, the length (three), and the format (bullets).', par: 2, setup: { msgs: [] }, check: s => { const last = s.lastAI() || ''; const bullets = last.split('\n').filter(l => /^\s*•/.test(l)).length; return s.users().some(u => (u.files || []).includes('Q3-report.docx') && /three/i.test(u.text || '') && /bullet/i.test(u.text || '')) && bullets === 3; } },
+    real: 'In Copilot, state the format in your prompt, such as "as a table" or "as three bullets", and say how long it should be.',
+  },
+  {
+    id: 'sensitive', group: 'Using answers safely', title: 'Keep sensitive details out of prompts', time: '7 min',
+    summary: 'Do not paste card numbers, IDs, passwords or health details into a prompt.',
+    why: `<p>Anything you type into an assistant can be stored, reviewed, or shared more widely than you expect. Keep <b>sensitive details</b> out of prompts: card numbers, national ID numbers, passwords, and anyone\'s health information.</p>
+      <p>You rarely need the real detail to get help. Replace it with a placeholder such as [card number] or [employee], and ask for the wording, the steps, or the layout you need.</p>
+      <p>If you have pasted something sensitive by mistake, tell the person responsible for your organisation\'s data, and follow its procedure rather than trying to delete it yourself.</p>`,
+    quiz: { q: 'You want help writing a letter about a customer\'s card payment. What should you do?', opts: ['Replace the card number with a placeholder before you ask', 'Paste the full card number so the letter is accurate', 'Ask the assistant to remember the card number'], a: 0 },
+    guided: { task: 'Rewrite this prompt so it does not contain the card number: <b>Write a refund letter for card 4111 1111 1111 1111</b>. Use a placeholder such as [card number] instead.', steps: ['Remove the card number from the prompt.', 'Put [card number] in its place and send.'], par: 1, setup: { msgs: [] }, check: s => { const u = s.lastUser(); return !!u && s.sensitive(u.text || '').length === 0 && /\[card number\]/i.test(u.text || '') && /refund/i.test(u.text || ''); } },
+    unguided: { task: 'A colleague pasted an employee ID (123-45-6789) and a password into a prompt. Send a corrected prompt asking for a short welcome note for the employee, using only placeholders for the ID and password.', hint: 'Leave out the ID and password completely, or use placeholders such as [employee ID].', par: 1, setup: { msgs: [] }, check: s => { const u = s.lastUser(); const t = (u && u.text) || ''; return !!u && s.sensitive(t).length === 0 && /welcome/i.test(t); } },
+    real: 'In Microsoft Copilot, avoid entering personal, financial or health details. Use your organisation\'s approved assistant for work data, and follow its data policy.',
+  },
 ];
 if (typeof module !== 'undefined') module.exports = COPILOT_LESSONS; else (window.CATALOG = window.CATALOG || {}).copilot = { name: 'Copilot', lessons: COPILOT_LESSONS };
 })();

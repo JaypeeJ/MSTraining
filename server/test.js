@@ -27,6 +27,7 @@ const server = require('./server'), Sheet = require('../public/assets/js/sheet.j
   await call('/api/progress', { tool: 'excel', lesson: 'sum', stage: 'guided', score: 60, seconds: 30, steps: 3 });
   r = await call('/api/progress'); assert.equal(r.d.progress[0].best, 80); assert.equal(r.d.attempts.length, 2); ok('progress keeps best score, logs attempts');
   assert.equal((await call('/api/progress', { tool: 'excel', lesson: 'sum', stage: 'hack', score: 999, seconds: 1, steps: 1 })).s, 400); ok('validates progress input');
+  assert.equal((await call('/api/progress', { tool: 'excel', lesson: 'sum', stage: 'challenge', score: 85, seconds: 40, steps: 3 })).s, 200); r = await call('/api/progress'); assert.ok(r.d.progress.some(p => p.stage === 'challenge' && p.best === 85)); ok('the timed speed-run stage is accepted and stored');
   await call('/api/register', { name: 'Ben', email: 'b@x.com', password: 'password2' });
   assert.equal((await call('/api/progress')).d.progress.length, 0); ok('users cannot see each other\'s progress');
   await call('/api/logout', {}); assert.equal((await call('/api/me', null, ana)).s, 200);
@@ -60,6 +61,10 @@ const server = require('./server'), Sheet = require('../public/assets/js/sheet.j
   global.fetch = async () => { throw new Error('down'); }; ko = fres(); await ka({ headers: { authorization: 'Bearer s' } }, ko); assert.equal(ko.code, 502);
   delete process.env.SUPABASE_URL; ko = fres(); await ka({ headers: { authorization: 'Bearer s' } }, ko); assert.equal(ko.code, 500);
   global.fetch = realFetch; delete process.env.CRON_SECRET; delete process.env.SUPABASE_ANON_KEY; ok('keep-alive: pings the database, checks the cron secret, reports failures');
+  // Learning aids: every lesson has a goal, a key idea and two common mistakes
+  const XT = require('../public/assets/js/lesson-extras.js'); let nx = 0;
+  for (const d of fs.readdirSync(path.join(__dirname, '..', 'public'))) { let ls; try { ls = require('../public/' + d + '/lessons.js'); } catch { continue; } for (const l of ls) { const e = XT[d + '/' + l.id]; nx++; assert.ok(e, d + '/' + l.id + ' needs learning aids'); assert.ok(e.goal.length > 10 && e.goal.length < 140 && e.key.length > 10 && e.key.length < 160, d + '/' + l.id + ': goal and key idea should be short'); assert.equal(e.mistakes.length, 2); assert.ok(e.mistakes.every(m => m.length > 8 && m.length < 140), d + '/' + l.id + ' mistakes'); assert.ok(![e.goal, e.key, ...e.mistakes].some(x => /<\/?[a-z]/i.test(x)), d + '/' + l.id + ' must be plain text, no HTML tags'); } }
+  assert.equal(nx, Object.keys(XT).length); ok(`learning aids: all ${nx} lessons have a goal, key idea and two mistakes, and none are orphaned`);
   // Simulator: replay each lesson's intended solution, and confirm unsolved state fails
   const type = (s, ref, txt) => { s.sel = { a: { c: 'ABCDEFGH'.indexOf(ref[0]), r: +ref.slice(1) - 1 }, f: { c: 'ABCDEFGH'.indexOf(ref[0]), r: +ref.slice(1) - 1 } }; s.commit(txt); };
   const fillTo = (s, from, to) => { const c = 'ABCDEFGH'.indexOf(from[0]); s.sel = { a: { c, r: +from.slice(1) - 1 }, f: { c, r: +to.slice(1) - 1 } }; s.fillDown(); };
@@ -99,10 +104,296 @@ const server = require('./server'), Sheet = require('../public/assets/js/sheet.j
   // Phase 3 models: replay each lesson solution
   const OL = require('../public/assets/js/outlook.js'), TM = require('../public/assets/js/teams.js'), { OneDriveSim: OD, SharePointSim: SP } = require('../public/assets/js/files.js');
   const byId = ls => Object.fromEntries(ls.map(l => [l.id, l]));
+  const mk = (Sim, g) => { const x = new Sim(null); x.load(g.setup); return x; };
+  // OneNote: links, sharing and page management (new lessons)
+  const ONL = byId(require('../public/onenote/lessons.js')), ONS = require('../public/assets/js/onenote.js');
+  for (const st of ['guided', 'unguided']) for (const l of ['links', 'sharing', 'pages']) { const x = new ONS(null); x.load(ONL[l][st].setup); assert.ok(!ONL[l][st].check(x), l + ' ' + st + ' must not pass untouched'); }
+  let on = mk(ONS, ONL.links.guided); on.linkPage(0, 0, 1, 0); assert.ok(ONL.links.guided.check(on)); assert.equal(on.steps, 1);
+  on = mk(ONS, ONL.links.guided); on.sections[0].pages[0].html += '<p>Total 40,000.</p>'; assert.ok(!ONL.links.guided.check(on) && ONL.links.guided.warn(on)); ok('OneNote: copying the budget figures instead of linking is rejected with a warning');
+  on = mk(ONS, ONL.links.unguided); on.linkPage(0, 0, 1, 0); assert.ok(ONL.links.unguided.check(on)); on = mk(ONS, ONL.links.unguided); on.linkPage(0, 0, 0, 0); assert.ok(!ONL.links.unguided.check(on)); ok('OneNote: a page cannot link to itself');
+  on = mk(ONS, ONL.sharing.guided); on.sharePage(0, 0, 'ana@contoso.com'); assert.ok(ONL.sharing.guided.check(on)); on = mk(ONS, ONL.sharing.guided); on.sharePage(0, 1, 'ana@contoso.com'); assert.ok(!ONL.sharing.guided.check(on)); ok('OneNote: sharing the wrong page is rejected');
+  on = mk(ONS, ONL.sharing.unguided); on.sharePage(0, 1, 'ben@contoso.com'); assert.ok(ONL.sharing.unguided.check(on)); on = mk(ONS, ONL.sharing.unguided); on.sharePage(0, 1, '  '); assert.equal(on.sections[0].pages[1].shared, undefined); ok('OneNote: an empty share is refused');
+  on = mk(ONS, ONL.pages.guided); on.renamePage(0, 0, 'Client call 12 Nov'); assert.ok(ONL.pages.guided.check(on)); on = mk(ONS, ONL.pages.guided); on.renamePage(0, 0, '   '); assert.equal(on.sections[0].pages[0].title, 'Untitled page'); ok('OneNote: a page cannot be renamed to an empty title');
+  on = mk(ONS, ONL.pages.unguided); on.deletePage(0, 0); assert.ok(ONL.pages.unguided.check(on)); on = mk(ONS, ONL.pages.unguided); on.deletePage(0, 1); assert.ok(!ONL.pages.unguided.check(on)); ok('OneNote: deleting the wrong page is rejected');
+  on = mk(ONS, { setup: { sections: [{ name: 'Only', pages: [{ title: 'Last', html: '' }] }], cur: [0, 0] } }); on.deletePage(0, 0); assert.equal(on.sections[0].pages.length, 1); ok('OneNote: a section cannot be left with no pages');
+  ok('OneNote: all 3 new lessons solvable; wrong approaches rejected');
+  // OneDrive: share links, sync and search (new lessons)
+  const ODL = byId(require('../public/onedrive/lessons.js')), FS2 = require('../public/assets/js/files.js');
+  for (const st of ['guided', 'unguided']) for (const l of ['links', 'sync', 'search']) { const x = new FS2.OneDriveSim(null); x.load(ODL[l][st].setup); assert.ok(!ODL[l][st].check(x), l + ' ' + st + ' must not pass untouched'); }
+  let od = mk(FS2.OneDriveSim, ODL.links.guided); od.makeLink('f1', 'view'); od.setExpiry('f1', '2026-12-31'); assert.ok(ODL.links.guided.check(od)); assert.equal(od.steps, 2);
+  od = mk(FS2.OneDriveSim, ODL.links.guided); od.makeLink('f1', 'edit'); od.setExpiry('f1', '2026-12-31'); assert.ok(!ODL.links.guided.check(od)); ok('OneDrive: an edit link where a view link was asked for is rejected');
+  od = mk(FS2.OneDriveSim, ODL.links.unguided); od.makeLink('f1', 'edit'); assert.ok(!ODL.links.unguided.check(od) && ODL.links.unguided.warn(od)); od.setExpiry('f1', '2027-01-15'); assert.ok(ODL.links.unguided.check(od)); ok('OneDrive: a link without an expiry is warned about, and accepted once it expires');
+  od = mk(FS2.OneDriveSim, ODL.sync.guided); od.setSync('f1', 'device'); assert.ok(ODL.sync.guided.check(od)); od = mk(FS2.OneDriveSim, ODL.sync.guided); od.setSync('f2', 'device'); assert.ok(!ODL.sync.guided.check(od)); ok('OneDrive: keeping the wrong file on the device is rejected');
+  od = mk(FS2.OneDriveSim, ODL.sync.unguided); od.setSync('f1', 'device'); od.setSync('f2', 'device'); assert.ok(ODL.sync.unguided.check(od)); od.setSync('f2', 'online'); assert.ok(!ODL.sync.unguided.check(od)); ok('OneDrive: toggling keep-on-device back off works');
+  od = mk(FS2.OneDriveSim, ODL.search.guided); od.search('budget'); od.opened = od.hits.length ? od.get(od.hits[0]).name : null; assert.ok(ODL.search.guided.check(od)); od = mk(FS2.OneDriveSim, ODL.search.guided); od.search('agenda'); assert.ok(!ODL.search.guided.check(od)); ok('OneDrive: a search that finds the wrong file is rejected');
+  od = mk(FS2.OneDriveSim, ODL.search.unguided); od.search('presentation'); od.opened = od.get(od.hits[0]).name; assert.ok(ODL.search.unguided.check(od)); od.search('q'); assert.ok(ODL.search.unguided.warn(od)); ok('OneDrive: an over-broad search is flagged');
+  od = mk(FS2.OneDriveSim, { setup: { items: [{ id: 'f1', name: 'a', type: 'file', parent: 'r' }] } }); assert.deepEqual(od.search('   '), []); ok('OneDrive: an empty search returns nothing');
+  // SharePoint: check-out, approval and views (new lessons)
+  const SPL = byId(require('../public/sharepoint/lessons.js')), SPF = require('../public/assets/js/files.js');
+  for (const st of ['guided', 'unguided']) for (const l of ['checkout', 'approval', 'views']) { const x = new SPF.SharePointSim(null); x.load(SPL[l][st].setup); assert.ok(!SPL[l][st].check(x), l + ' ' + st + ' must not pass untouched'); }
+  let sp = mk(SPF.SharePointSim, SPL.checkout.guided); sp.user = 'Ana'; sp.checkOut('d1', 'Ana'); sp.checkIn('d1', 'Ana'); assert.ok(SPL.checkout.guided.check(sp)); assert.equal(sp.get('d1').versions.length, 2);
+  sp = mk(SPF.SharePointSim, SPL.checkout.guided); sp.checkOut('d1', 'Ana'); assert.ok(!SPL.checkout.guided.check(sp)); ok('SharePoint: a document left checked out is not finished');
+  sp = mk(SPF.SharePointSim, SPL.checkout.unguided); sp.checkOut('d1', 'Ana'); sp.checkOut('d1', 'Ben'); assert.equal(sp.get('d1').checkedOut, 'Ana'); assert.ok(SPL.checkout.unguided.check(sp)); ok('SharePoint: a second person cannot check out a locked document');
+  sp = mk(SPF.SharePointSim, SPL.checkout.guided); sp.checkOut('d1', 'Ana'); sp.checkIn('d1', 'Ben'); assert.equal(sp.get('d1').checkedOut, 'Ana'); ok('SharePoint: only the person holding a document can check it in');
+  sp = mk(SPF.SharePointSim, SPL.approval.guided); sp.submitForReview('d1'); sp.approve('d1', 'Ana', ['Ana']); assert.ok(SPL.approval.guided.check(sp)); assert.equal(sp.steps, 2);
+  sp = mk(SPF.SharePointSim, SPL.approval.guided); sp.approve('d1', 'Ana', ['Ana']); assert.equal(sp.get('d1').meta.status, 'Draft'); ok('SharePoint: approval before review is refused');
+  sp = mk(SPF.SharePointSim, SPL.approval.guided); sp.submitForReview('d1'); sp.approve('d1', 'Cy', ['Ana']); assert.ok(!SPL.approval.guided.check(sp)); ok('SharePoint: a non-approver cannot approve');
+  sp = mk(SPF.SharePointSim, SPL.approval.unguided); sp.approve('d1', 'Ana', ['Ana']); assert.ok(SPL.approval.unguided.check(sp)); sp = mk(SPF.SharePointSim, SPL.approval.unguided); sp.approve('d1', 'Ana', ['Ana']); sp.approve('d2', 'Ana', ['Ana']); assert.ok(!SPL.approval.unguided.check(sp)); ok('SharePoint: approving a second document that was not asked for is rejected');
+  sp = mk(SPF.SharePointSim, SPL.views.guided); sp.filterView('status', 'Approved'); assert.ok(SPL.views.guided.check(sp)); sp = mk(SPF.SharePointSim, SPL.views.guided); sp.filterView('status', 'Draft'); assert.ok(!SPL.views.guided.check(sp)); ok('SharePoint: a view filtered on the wrong status is rejected');
+  sp = mk(SPF.SharePointSim, SPL.views.unguided); sp.filterView('status', 'In review'); assert.ok(SPL.views.unguided.check(sp)); sp.filterView('status', ''); assert.equal(sp.visibleItems().length, 3); ok('SharePoint: clearing the view shows every document again');
+  // Access: join queries, validation rules and forms (new lessons)
+  const ACL = byId(require('../public/access/lessons.js')), ACM = require('../public/assets/js/access.js');
+  for (const st of ['guided', 'unguided']) for (const l of ['join', 'validation', 'form']) { const x = new ACM(null); x.load(ACL[l][st].setup); assert.ok(!ACL[l][st].check(x), l + ' ' + st + ' must not pass untouched'); }
+  let ac = mk(ACM, ACL.join.guided); ac.runJoin({ parent: 'Customers', parentField: 'CustomerID', child: 'Orders', childField: 'CustomerID', fields: ['Customers.Name', 'Orders.Total'], crit: { 'Customers.Name': 'ana' } }); assert.ok(ACL.join.guided.check(ac)); assert.equal(ac.steps, 1);
+  ac = mk(ACM, ACL.join.guided); ac.runJoin({ parent: 'Customers', parentField: 'CustomerID', child: 'Orders', childField: 'CustomerID', fields: ['Orders.Total'], crit: {} }); assert.ok(!ACL.join.guided.check(ac)); ok('Access: a join that leaves out the customer name is rejected');
+  ac = mk(ACM, ACL.join.unguided); ac.runJoin({ parent: 'Customers', parentField: 'CustomerID', child: 'Orders', childField: 'CustomerID', fields: ['Customers.Name', 'Orders.Total'], crit: { 'Orders.Total': '>100' } }); assert.ok(ACL.join.unguided.check(ac)); ac = mk(ACM, ACL.join.unguided); ac.runJoin({ parent: 'Customers', parentField: 'CustomerID', child: 'Orders', childField: 'CustomerID', fields: ['Customers.Name', 'Orders.Total'], crit: {} }); assert.ok(!ACL.join.unguided.check(ac)); ok('Access: a join without the total criteria returns too many rows and is rejected');
+  ac = mk(ACM, ACL.validation.guided); ac.addRule('Orders', 'Total', 'positive'); ac.addRecord('Orders', { OrderID: 2, Total: -5 }); ac.addRecord('Orders', { OrderID: 3, Total: 40 }); assert.ok(ACL.validation.guided.check(ac)); assert.equal(ac.tables.Orders.rows.length, 2);
+  ac = mk(ACM, ACL.validation.guided); ac.addRecord('Orders', { OrderID: 2, Total: -5 }); assert.equal(ac.tables.Orders.rows.length, 2); assert.ok(!ACL.validation.guided.check(ac)); ok('Access: without the rule, a negative total is saved and the lesson is not passed');
+  ac = mk(ACM, ACL.validation.unguided); ac.addRule('Customers', 'Email', 'required'); ac.addRecord('Customers', { CustomerID: 2, Email: '' }); ac.addRecord('Customers', { CustomerID: 3, Email: 'ana@x.com' }); assert.ok(ACL.validation.unguided.check(ac)); ok('Access: a blank required field is refused, a valid one is saved');
+  ac = mk(ACM, ACL.validation.unguided); ac.addRule('Customers', 'Email', 'unique'); assert.deepEqual(ac.checkRecord('Customers', { Email: 'cy@x.com' }), ['Email must be unique']); assert.deepEqual(ac.checkRecord('Customers', { Email: 'fresh@x.com' }), []); ok('Access: a unique rule catches a duplicate key');
+  ac = mk(ACM, ACL.form.guided); ac.addRecord('Customers', { CustomerID: 2, Name: 'Dee', Email: 'dee@x.com' }); assert.ok(ACL.form.guided.check(ac)); assert.equal(ac.steps, 1);
+  ac = mk(ACM, ACL.form.guided); ac.addRecord('Customers', { CustomerID: 2, Name: 'Dee', Email: 'dee@x.com' }); ac.addRecord('Customers', { CustomerID: 3, Name: 'Dee', Email: 'dee@x.com' }); assert.ok(!ACL.form.guided.check(ac)); ok('Access: adding a duplicate record is not a finished form entry');
+  ac = mk(ACM, ACL.form.unguided); ac.addRecord('Customers', { CustomerID: 2, Name: 'Eve', Email: 'eve@x.com' }); ac.addRecord('Customers', { CustomerID: 3, Name: 'Fay', Email: 'fay@x.com' }); assert.ok(ACL.form.unguided.check(ac));
+  // Project: lag, constraints and baseline (new lessons)
+  const PJL = byId(require('../public/project/lessons.js')), PJM = require('../public/assets/js/project.js');
+  for (const st of ['guided', 'unguided']) for (const l of ['lag', 'constraints', 'baseline']) { const x = new PJM(null); x.load(PJL[l][st].setup); assert.ok(!PJL[l][st].check(x), l + ' ' + st + ' must not pass untouched'); }
+  let prj = mk(PJM, PJL.lag.guided); prj.setLag(3, 2, 1); assert.ok(PJL.lag.guided.check(prj)); assert.equal(prj.steps, 1);
+  prj = mk(PJM, PJL.lag.guided); prj.setDur(2, 2); assert.ok(!PJL.lag.guided.check(prj)); ok('Project: a longer task instead of lag is rejected, and the finish stays wrong');
+  prj = mk(PJM, PJL.lag.unguided); prj.setLag(3, 2, 2); assert.ok(PJL.lag.unguided.check(prj)); prj = mk(PJM, PJL.lag.unguided); prj.addTask(); prj.setLag(3, 2, 2); assert.ok(!PJL.lag.unguided.check(prj) && PJL.lag.unguided.warn(prj)); ok('Project: adding a waiting task is warned about');
+  prj = mk(PJM, PJL.lag.guided); prj.setLag(3, 2, 500); assert.equal((prj.get(3).lag || {})[2], undefined); ok('Project: lag beyond 60 days is refused');
+  prj = mk(PJM, PJL.constraints.guided); prj.setNotBefore(2, 6); assert.ok(PJL.constraints.guided.check(prj)); assert.equal(prj.finish(), 9);
+  prj = mk(PJM, PJL.constraints.guided); prj.setNotBefore(2, 5); assert.ok(!PJL.constraints.guided.check(prj)); ok('Project: a constraint on the wrong day is rejected');
+  prj = mk(PJM, PJL.constraints.unguided); prj.setNotBefore(2, 4); assert.ok(PJL.constraints.unguided.check(prj)); prj = mk(PJM, PJL.constraints.unguided); prj.setNotBefore(2, -2); assert.equal(prj.get(2).notBefore, undefined); ok('Project: a negative constraint day is refused');
+  prj = mk(PJM, PJL.baseline.guided); prj.saveBaseline(); prj.setDur(1, 5); assert.ok(PJL.baseline.guided.check(prj)); prj = mk(PJM, PJL.baseline.guided); prj.setDur(1, 5); assert.ok(!PJL.baseline.guided.check(prj)); ok('Project: slippage needs a saved baseline to show');
+  prj = mk(PJM, PJL.baseline.unguided); prj.saveBaseline(); prj.setDur(2, 4); assert.deepEqual(prj.slips().map(x => x.name).sort(), ['Release', 'Test']); assert.ok(PJL.baseline.unguided.check(prj)); prj = mk(PJM, PJL.baseline.unguided); prj.saveBaseline(); prj.setDur(1, 4); assert.ok(!PJL.baseline.unguided.check(prj) && PJL.baseline.unguided.warn(prj)); ok('Project: changing the first task makes Build the slipped one, and is warned about');
+  {
+  // Project: resources, clash resolution and fixed dates (new lessons)
+  const PJNL = byId(require('../public/project/lessons.js')), PJNM = require('../public/assets/js/project.js');
+  for (const st of ['guided', 'unguided']) for (const l of ['resources', 'workload', 'calendar']) { const x = new PJNM(null); x.load(PJNL[l][st].setup); assert.ok(!PJNL[l][st].check(x), l + ' ' + st + ' must not pass untouched'); }
+  let pj = mk(PJNM, PJNL.resources.guided); pj.assign(2, 'Ana'); pj.assign(3, 'Ana'); pj.assign(4, 'Ana'); pj.get(4).notBefore = 8; assert.ok(PJNL.resources.guided.check(pj));
+  pj = mk(PJNM, PJNL.resources.guided); pj.assign(2, 'Ana'); pj.assign(3, 'Ana'); pj.assign(4, 'Ana'); assert.ok(!PJNL.resources.guided.check(pj)); assert.equal(pj.overlaps().length, 1); ok('Project: a clash left in place is rejected');
+  pj = mk(PJNM, PJNL.resources.unguided); pj.assign(1, 'Ben'); pj.assign(2, 'Cy'); pj.assign(3, 'Cy'); pj.assign(4, 'Ben'); assert.ok(PJNL.resources.unguided.check(pj));
+  pj = mk(PJNM, PJNL.resources.unguided); pj.assign(1, 'Ben'); pj.assign(2, 'Ben'); pj.assign(3, 'Cy'); pj.assign(4, 'Cy'); assert.ok(!PJNL.resources.unguided.check(pj)); ok('Project: putting two overlapping tasks on one person is rejected');
+  pj = mk(PJNM, PJNL.resources.guided); pj.assign(2, 'Ana'); pj.assign(3, 'Ana'); assert.equal(pj.overlaps().length, 0); ok('Project: tasks that do not overlap in time do not clash');
+  pj = mk(PJNM, PJNL.workload.guided); pj.get(3).resource = 'Cy'; assert.ok(PJNL.workload.guided.check(pj)); pj = mk(PJNM, PJNL.workload.guided); pj.get(3).notBefore = 7; assert.ok(!PJNL.workload.guided.check(pj)); ok('Project: moving Report later pushes the finish past day 10 and is rejected');
+  pj = mk(PJNM, PJNL.workload.unguided); pj.get(3).notBefore = 7; assert.ok(PJNL.workload.unguided.check(pj)); pj = mk(PJNM, PJNL.workload.unguided); pj.get(2).notBefore = 9; assert.ok(!PJNL.workload.unguided.check(pj)); ok('Project: moving the critical Build task is rejected');
+  pj = mk(PJNM, PJNL.calendar.guided); pj.get(2).notBefore = 5; assert.ok(PJNL.calendar.guided.check(pj)); pj = mk(PJNM, PJNL.calendar.guided); pj.get(2).notBefore = 3; assert.ok(!PJNL.calendar.guided.check(pj)); ok('Project: a delivery that can start before its date is rejected');
+  pj = mk(PJNM, PJNL.calendar.unguided); pj.get(2).notBefore = 6; assert.ok(PJNL.calendar.unguided.check(pj));
+  pj = new PJNM(null); pj.load(PJNL.resources.guided.setup); pj.delayTask(3, 'x'); assert.equal(pj.get(3).notBefore, undefined); pj.delayTask(3, 2.5); assert.equal(pj.get(3).notBefore, undefined); ok('Project: a delay must be a whole number of days');
+  ok('Project: all 3 new lessons solvable; wrong approaches rejected');
+  }
+  {
+    // Visio: swimlanes, orphan checks and shape data (new lessons)
+    const VSL = byId(require('../public/visio/lessons.js')), VSM = require('../public/assets/js/canvas.js');
+    for (const st of ['guided', 'unguided']) for (const l of ['lanes', 'orphans', 'shape-data']) { const x = new VSM.VisioSim(null); x.load(VSL[l][st].setup); assert.strictEqual(VSL[l][st].check(x), false, l + ' ' + st + ' must be false when untouched'); }
+    let vi = mk(VSM.VisioSim, VSL.lanes.guided); vi.setData(vi.byText('Receive order').id, 'owner', 'Warehouse'); vi.setData(vi.byText('Pack order').id, 'owner', 'Warehouse'); vi.setData(vi.byText('Send invoice').id, 'owner', 'Finance'); assert.strictEqual(VSL.lanes.guided.check(vi), true);
+    vi = mk(VSM.VisioSim, VSL.lanes.guided); vi.setData(vi.byText('Receive order').id, 'owner', 'Warehouse'); vi.setData(vi.byText('Pack order').id, 'owner', 'Warehouse'); vi.setData(vi.byText('Send invoice').id, 'owner', 'Warehouse'); assert.strictEqual(VSL.lanes.guided.check(vi), false); ok('Visio: putting the invoice step in Warehouse instead of Finance is rejected');
+    vi = mk(VSM.VisioSim, VSL.lanes.unguided); vi.setData(vi.byText('Approve refund').id, 'owner', 'Manager'); vi.setData(vi.byText('Issue refund').id, 'owner', 'Finance'); assert.strictEqual(VSL.lanes.unguided.check(vi), true);
+    vi = mk(VSM.VisioSim, VSL.lanes.unguided); vi.setData(vi.byText('Approve refund').id, 'owner', 'Finance'); vi.setData(vi.byText('Issue refund').id, 'owner', 'Finance'); assert.strictEqual(VSL.lanes.unguided.check(vi), false); ok('Visio: the approval given to Finance instead of the manager is rejected');
+    vi = mk(VSM.VisioSim, VSL.lanes.guided); vi.setData(vi.byText('Receive order').id, 'owner', 'Warehouse'); assert.deepStrictEqual(vi.lanes()['Warehouse'], ['Receive order']); ok('Visio: lanes group steps by owner, with unassigned steps kept apart');
+    vi = mk(VSM.VisioSim, VSL.orphans.guided); assert.deepStrictEqual(vi.orphans(), ['Notify customer']); vi.connect(vi.byText('Ship order').id, vi.byText('Notify customer').id); assert.strictEqual(VSL.orphans.guided.check(vi), true); assert.deepStrictEqual(vi.orphans(), []);
+    vi = mk(VSM.VisioSim, VSL.orphans.guided); vi.connect(vi.byText('Notify customer').id, vi.byText('Ship order').id); assert.strictEqual(VSL.orphans.guided.check(vi), false); ok('Visio: connecting the wrong way round leaves the step connected to the wrong neighbour and is rejected');
+    vi = mk(VSM.VisioSim, VSL.orphans.unguided); vi.connect(vi.byText('Close ticket').id, vi.byText('Archive file').id); assert.strictEqual(VSL.orphans.unguided.check(vi), true);
+    vi = mk(VSM.VisioSim, VSL.orphans.unguided); vi.connect(vi.byText('Fix issue').id, vi.byText('Archive file').id); assert.strictEqual(VSL.orphans.unguided.check(vi), false); ok('Visio: an archive step connected to the wrong step is rejected');
+    vi = mk(VSM.VisioSim, VSL['shape-data'].guided); vi.setData(vi.byText('Review').id, 'time', '2 days'); assert.strictEqual(VSL['shape-data'].guided.check(vi), true);
+    vi = mk(VSM.VisioSim, VSL['shape-data'].guided); vi.setData(vi.byText('Review').id, 'time', '2 days'); vi.byText('Review').text = 'Review (2 days)'; assert.strictEqual(VSL['shape-data'].guided.check(vi), false); ok('Visio: putting the time into the label as well as shape data is rejected');
+    vi = mk(VSM.VisioSim, VSL['shape-data'].unguided); vi.setData(vi.byText('Print').id, 'cost', '£40'); vi.setData(vi.byText('Print').id, 'system', 'Printer 2'); assert.strictEqual(VSL['shape-data'].unguided.check(vi), true);
+    vi = mk(VSM.VisioSim, VSL['shape-data'].unguided); vi.setData(vi.byText('Print').id, 'cost', '£40'); assert.strictEqual(VSL['shape-data'].unguided.check(vi), false); ok('Visio: recording only one of the two values is rejected');
+    vi = new VSM.VisioSim(null); vi.load(VSL.lanes.guided.setup); vi.setData(vi.byText('Receive order').id, '   ', 'x'); assert.equal((vi.byText('Receive order').data || {})['   '], undefined); ok('Visio: a shape data name cannot be blank');
+    ok('Visio: all 3 new lessons solvable; wrong approaches rejected');
+  }
+  {
+    // Publisher: pages, print check and page numbers (new lessons)
+    const PBL = byId(require('../public/publisher/lessons.js')), PBM = require('../public/assets/js/canvas.js');
+    for (const st of ['guided', 'unguided']) for (const l of ['pages', 'print-check', 'page-numbers']) { const x = new PBM.PublisherSim(null); x.load(PBL[l][st].setup); assert.strictEqual(PBL[l][st].check(x), false, l + ' ' + st + ' must be false when untouched'); }
+    let pb = mk(PBM.PublisherSim, PBL.pages.guided); pb.addPage(); pb.moveToPage(pb.byText('Prices').id, 2); assert.strictEqual(PBL.pages.guided.check(pb), true);
+    pb = mk(PBM.PublisherSim, PBL.pages.guided); pb.addPage(); pb.moveToPage(pb.byText('Our menu').id, 2); assert.strictEqual(PBL.pages.guided.check(pb), false); ok('Publisher: moving the wrong box to page 2 is rejected');
+    pb = mk(PBM.PublisherSim, PBL.pages.guided); pb.addPage(); pb.moveToPage(pb.byText('Prices').id, 7); assert.equal(pb.byText('Prices').page, 1); ok('Publisher: a page that does not exist is refused');
+    pb = mk(PBM.PublisherSim, PBL.pages.unguided); pb.addPage(); pb.moveToPage(pb.byText('Contact us').id, 3); assert.strictEqual(PBL.pages.unguided.check(pb), true);
+    pb = new PBM.PublisherSim(null); pb.load(PBL.pages.guided.setup); pb.moveToPage(pb.byText('Prices').id, 1.5); assert.equal(pb.byText('Prices').page, 1); ok('Publisher: a page number must be a whole number');
+    pb = mk(PBM.PublisherSim, PBL['print-check'].guided); assert.deepStrictEqual(pb.overflows().length, 1); pb.byText('Summer headline in the window of the high street shop front for the sale').text = 'Summer sale'; assert.strictEqual(PBL['print-check'].guided.check(pb), true); ok('Publisher: a long headline is flagged for print, and fixed by shortening');
+    pb = mk(PBM.PublisherSim, PBL['print-check'].guided); pb.byText('Summer headline in the window of the high street shop front for the sale').text = 'Summer headline in the window of the high street shop front for the sale (smaller)'; assert.strictEqual(PBL['print-check'].guided.check(pb), false); ok('Publisher: adding words does not fix an overflow');
+    pb = mk(PBM.PublisherSim, PBL['print-check'].unguided); pb.byText('Our new spring collection arrives this weekend in store').text = 'New spring range'; assert.strictEqual(PBL['print-check'].unguided.check(pb), false); pb.byText('Free parking is available for all customers visiting the shop').text = 'Free parking'; assert.strictEqual(PBL['print-check'].unguided.check(pb), true); ok('Publisher: the print check needs every overflowing box fixed');
+    pb = mk(PBM.PublisherSim, PBL['page-numbers'].guided); pb.setMaster(true); pb.add('text', 300, 200); pb.objs[pb.objs.length - 1].text = 'Page'; pb.setMaster(false); assert.strictEqual(PBL['page-numbers'].guided.check(pb), true);
+    pb = mk(PBM.PublisherSim, PBL['page-numbers'].guided); pb.add('text', 300, 200); pb.objs[pb.objs.length - 1].text = 'Page'; pb.objs[pb.objs.length - 1].page = 1; assert.strictEqual(PBL['page-numbers'].guided.check(pb), false); ok('Publisher: typing the page label on one page is rejected');
+    pb = mk(PBM.PublisherSim, PBL['page-numbers'].unguided); pb.setMaster(true); pb.add('text', 300, 200); pb.objs[pb.objs.length - 1].text = 'Confidential'; pb.setMaster(false); assert.strictEqual(PBL['page-numbers'].unguided.check(pb), true);
+    ok('Publisher: all 3 new lessons solvable; wrong approaches rejected');
+  }
+  {
+    // Forms: branching, quizzes and results (new lessons)
+    const FML = byId(require('../public/forms/lessons.js')), FMM = require('../public/assets/js/steps.js');
+    for (const st of ['guided', 'unguided']) for (const l of ['branching', 'quiz', 'results']) { const x = new FMM.FormsSim(null); x.load(FML[l][st].setup); assert.strictEqual(FML[l][st].check(x), false, l + ' ' + st + ' must be false when untouched'); }
+    let fm = mk(FMM.FormsSim, FML.branching.guided); fm.branch(2, 1, 'Yes'); assert.strictEqual(FML.branching.guided.check(fm), true);
+    fm = mk(FMM.FormsSim, FML.branching.guided); fm.branch(2, 1, 'No'); assert.strictEqual(FML.branching.guided.check(fm), false); ok('Forms: a follow-up set to appear for No instead of Yes is rejected');
+    fm = mk(FMM.FormsSim, FML.branching.guided); fm.branch(2, 1, 'Maybe'); assert.equal(fm.get(2).showIf, undefined); ok('Forms: a branch on an answer the question does not offer is refused');
+    fm = mk(FMM.FormsSim, FML.branching.unguided); fm.branch(2, 1, 'Yes'); assert.strictEqual(FML.branching.unguided.check(fm), true); fm.branch(3, 1, 'Yes'); assert.strictEqual(FML.branching.unguided.check(fm), false); ok('Forms: making the always-visible question conditional too is rejected');
+    fm = mk(FMM.FormsSim, FML.branching.guided); fm.branch(1, 1, 'Yes'); assert.equal(fm.get(1).showIf, undefined); ok('Forms: a question cannot depend on itself');
+    fm = mk(FMM.FormsSim, FML.quiz.guided); fm.setPoints(1, 'Outlook', 2); assert.strictEqual(FML.quiz.guided.check(fm), true); assert.equal(fm.score({ 1: 'Outlook' }), 2);
+    fm = mk(FMM.FormsSim, FML.quiz.guided); fm.setPoints(1, 'Excel', 2); assert.strictEqual(FML.quiz.guided.check(fm), false); ok('Forms: the wrong answer marked correct is rejected');
+    fm = mk(FMM.FormsSim, FML.quiz.guided); fm.setPoints(1, 'Outlook', 2.5); assert.equal(fm.get(1).points, undefined); ok('Forms: fractional points are refused');
+    fm = mk(FMM.FormsSim, FML.quiz.unguided); fm.setPoints(1, '.xlsx', 3); fm.setPoints(2, 'Portable Document Format', 1); assert.strictEqual(FML.quiz.unguided.check(fm), true); assert.equal(fm.score({ 1: '.xlsx', 2: 'Portable Document Format' }), 4); assert.equal(fm.score({ 1: '.xlsx', 2: 'Personal Data File' }), 3);
+    fm = mk(FMM.FormsSim, FML.quiz.unguided); fm.setPoints(1, '.xlsx', 3); fm.setPoints(2, 'Portable Document Format', 2); assert.strictEqual(FML.quiz.unguided.check(fm), false); ok('Forms: the wrong point value on the second question is rejected');
+    fm = mk(FMM.FormsSim, FML.results.guided); fm.setSummary('Most use Excel'); assert.strictEqual(FML.results.guided.check(fm), true); assert.deepStrictEqual(fm.tally(1, fm.responses), { Yes: 3, No: 1 });
+    fm = mk(FMM.FormsSim, FML.results.guided); fm.setSummary('Exactly 75% use Excel'); assert.strictEqual(FML.results.guided.check(fm), false); ok('Forms: a precise percentage from four responses is not the lesson\'s summary');
+    fm = mk(FMM.FormsSim, FML.results.unguided); fm.setSummary('Most would attend'); assert.strictEqual(FML.results.unguided.check(fm), false); fm.setSummary('No clear majority yet'); assert.strictEqual(FML.results.unguided.check(fm), true); ok('Forms: a claimed majority when the counts are tied is rejected');
+    fm = mk(FMM.FormsSim, FML.results.guided); fm.setSummary('   '); assert.equal(fm.steps, 0); ok('Forms: an empty summary is refused');
+    ok('Forms: all 3 new lessons solvable; wrong approaches rejected');
+  }
+  {
+    // Power Automate: loops, error handling and approvals (new lessons)
+    const PAL2 = byId(require('../public/powerautomate/lessons.js')), PAM = require('../public/assets/js/steps.js');
+    for (const st of ['guided', 'unguided']) for (const l of ['loops', 'error-handling', 'approvals']) { const x = new PAM.PowerAutomateSim(null); x.load(PAL2[l][st].setup); assert.strictEqual(PAL2[l][st].check(x), false, l + ' ' + st + ' must be false when untouched'); }
+    let pa = mk(PAM.PowerAutomateSim, PAL2.loops.guided); pa.items.push({ id: 9, type: 'email', to: 'ana@x.com', subject: 'Reminder', loop: true }); assert.strictEqual(PAL2.loops.guided.check(pa), true);
+    pa = mk(PAM.PowerAutomateSim, PAL2.loops.guided); pa.items.push({ id: 9, type: 'email', to: '', subject: 'Reminder', loop: true }); assert.strictEqual(PAL2.loops.guided.check(pa), false); ok('Power Automate: a loop with no address does nothing and is rejected');
+    pa = mk(PAM.PowerAutomateSim, PAL2.loops.guided); pa.items.push({ id: 9, type: 'email', to: 'ana@x.com', subject: 'Reminder' }); assert.strictEqual(PAL2.loops.guided.check(pa), false); ok('Power Automate: an email outside the loop does not count as a loop');
+    assert.strictEqual(new PAM.PowerAutomateSim(null).applyEach([], { to: 'a@x.com' }).ran, 0); ok('Power Automate: an empty list runs nothing');
+    assert.strictEqual(new PAM.PowerAutomateSim(null).applyEach(['a', 'b', 'c'], { to: 'x@x.com' }).ran, 3); ok('Power Automate: apply to each runs once per item');
+    pa = mk(PAM.PowerAutomateSim, PAL2['error-handling'].guided); pa.items[1].onFail = [{ type: 'email', to: 'support@x.com', subject: 'Failed' }]; assert.strictEqual(PAL2['error-handling'].guided.check(pa), true);
+    pa = mk(PAM.PowerAutomateSim, PAL2['error-handling'].guided); pa.items[1].onFail = [{ type: 'email', to: 'manager@x.com', subject: 'Failed' }]; assert.strictEqual(PAL2['error-handling'].guided.check(pa), false); ok('Power Automate: the failure sent to the wrong person is rejected');
+    pa = mk(PAM.PowerAutomateSim, PAL2['error-handling'].unguided); pa.items[1].onFail = [{ type: 'email', to: 'manager@x.com', subject: 'Task failed' }]; assert.strictEqual(PAL2['error-handling'].unguided.check(pa), true);
+    pa = mk(PAM.PowerAutomateSim, PAL2['error-handling'].unguided); pa.items[1].onFail = [{ type: 'email', to: 'manager@x.com' }]; pa.items[1].onSuccessStops = true; assert.strictEqual(PAL2['error-handling'].unguided.check(pa), false); ok('Power Automate: a flow that stops on success is rejected');
+    assert.strictEqual(new PAM.PowerAutomateSim(null).simulateWithHandler(true, false).completed, false); assert.strictEqual(new PAM.PowerAutomateSim(null).simulateWithHandler(true, true).completed, true); ok('Power Automate: without a handler a failed step stops the flow');
+    pa = mk(PAM.PowerAutomateSim, PAL2.approvals.guided); pa.items.splice(1, 0, { id: 8, type: 'approval', approver: 'Finance lead', details: 'Office chairs, £480' }); assert.strictEqual(PAL2.approvals.guided.check(pa), true);
+    pa = mk(PAM.PowerAutomateSim, PAL2.approvals.guided); pa.items.push({ id: 8, type: 'approval', approver: 'Finance lead', details: 'Office chairs, £480' }); assert.strictEqual(PAL2.approvals.guided.check(pa), false); ok('Power Automate: an approval placed after the purchase is rejected');
+    pa = mk(PAM.PowerAutomateSim, PAL2.approvals.unguided); pa.items.splice(1, 0, { id: 8, type: 'approval', approver: 'Manager', details: 'Laptop stand, £60' }); assert.strictEqual(PAL2.approvals.unguided.check(pa), true);
+    pa = mk(PAM.PowerAutomateSim, PAL2.approvals.unguided); pa.items.splice(1, 0, { id: 8, type: 'approval', approver: 'Buyer', details: 'Laptop stand, £60' }); assert.strictEqual(PAL2.approvals.unguided.check(pa), false); ok('Power Automate: an approval sent to the buyer instead of the manager is rejected');
+  }
+  {
+    // Planner: checklists, labels and workload (new lessons)
+    const PLL2 = byId(require('../public/planner/lessons.js')), PLM = require('../public/assets/js/planner.js');
+    for (const st of ['guided', 'unguided']) for (const l of ['checklists', 'labels-filter', 'workload']) { const x = new PLM(null); x.load(PLL2[l][st].setup); assert.strictEqual(PLL2[l][st].check(x), false, l + ' ' + st + ' must be false when untouched'); }
+    let pl = mk(PLM, PLL2.checklists.guided); pl.addCheck(1, 'Draft the email'); pl.addCheck(1, 'Send to the list'); pl.toggleCheck(1, 0); assert.strictEqual(PLL2.checklists.guided.check(pl), true);
+    pl = mk(PLM, PLL2.checklists.guided); pl.addCheck(1, 'Draft the email'); pl.addCheck(1, 'Send to the list'); pl.toggleCheck(1, 1); assert.strictEqual(PLL2.checklists.guided.check(pl), false); ok('Planner: ticking the wrong checklist item is rejected');
+    pl = mk(PLM, PLL2.checklists.unguided); pl.toggleCheck(1, 0); pl.toggleCheck(1, 1); pl.move(1, 'Done'); assert.strictEqual(PLL2.checklists.unguided.check(pl), true);
+    pl = mk(PLM, PLL2.checklists.unguided); pl.toggleCheck(1, 0); pl.toggleCheck(1, 1); assert.strictEqual(PLL2.checklists.unguided.check(pl), false); ok('Planner: a finished checklist that is not moved to Done is rejected');
+    pl = new PLM(null); pl.load(PLL2.checklists.guided.setup); pl.addCheck(1, '   '); assert.equal((pl.get(1).checks || []).length, 0); ok('Planner: a blank checklist item is refused');
+    pl = mk(PLM, PLL2['labels-filter'].guided); pl.addLabel(1, 'client'); assert.strictEqual(PLL2['labels-filter'].guided.check(pl), true);
+    pl = mk(PLM, PLL2['labels-filter'].guided); pl.addLabel(2, 'client'); assert.strictEqual(PLL2['labels-filter'].guided.check(pl), false); ok('Planner: labelling the wrong task is rejected');
+    pl = mk(PLM, PLL2['labels-filter'].unguided); pl.applyFilter({ overdue: true }); assert.strictEqual(PLL2['labels-filter'].unguided.check(pl), true);
+    pl = mk(PLM, PLL2['labels-filter'].unguided); pl.applyFilter({ who: 'Ana' }); assert.strictEqual(PLL2['labels-filter'].unguided.check(pl), false); ok('Planner: the wrong filter is rejected for the overdue lesson');
+    pl = mk(PLM, PLL2.workload.guided); pl.update(1, { assignee: 'Cy' }); assert.strictEqual(PLL2.workload.guided.check(pl), true);
+    pl = mk(PLM, PLL2.workload.guided); pl.update(2, { assignee: 'Cy' }); assert.strictEqual(PLL2.workload.guided.check(pl), false); ok('Planner: reassigning the wrong task is rejected');
+    pl = mk(PLM, PLL2.workload.unguided); pl.update(1, { assignee: 'Cy' }); assert.strictEqual(PLL2.workload.unguided.check(pl), true);
+    pl = mk(PLM, PLL2.workload.unguided); pl.update(1, { assignee: 'Ben' }); assert.strictEqual(PLL2.workload.unguided.check(pl), false); ok('Planner: giving the task to someone who is not the less busy person is rejected');
+  }
+  {
+    // Loop: due dates, progress and tidying shared components (new lessons)
+    const LPL = byId(require('../public/loop/lessons.js')), LPM = require('../public/assets/js/loop.js');
+    for (const st of ['guided', 'unguided']) for (const l of ['due-dates', 'progress', 'tidy']) { const x = new LPM(null); x.load(LPL[l][st].setup); assert.strictEqual(LPL[l][st].check(x), false, l + ' ' + st + ' must be false when untouched'); }
+    let lp = mk(LPM, LPL['due-dates'].guided); lp.setDue(1, 2, '2026-12-01'); assert.strictEqual(LPL['due-dates'].guided.check(lp), true);
+    lp = mk(LPM, LPL['due-dates'].guided); lp.setDue(1, 1, '2026-12-01'); assert.strictEqual(LPL['due-dates'].guided.check(lp), false); ok('Loop: a due date on the wrong item is rejected');
+    lp = mk(LPM, LPL['due-dates'].guided); lp.setDue(1, 2, 'next week'); assert.strictEqual(LPL['due-dates'].guided.check(lp), false); ok('Loop: a date that is not a real date is refused');
+    lp = mk(LPM, LPL['due-dates'].unguided); lp.setDue(1, 1, '2026-11-28'); lp.setDue(1, 3, '2026-12-05'); assert.strictEqual(LPL['due-dates'].unguided.check(lp), true);
+    lp = mk(LPM, LPL['due-dates'].unguided); lp.setDue(1, 1, '2026-11-28'); lp.setDue(1, 2, '2026-12-05'); assert.strictEqual(LPL['due-dates'].unguided.check(lp), false); ok('Loop: a date on Send invites, which should have none, is rejected');
+    lp = mk(LPM, LPL.progress.guided); lp.toggle(1, 1); lp.toggle(1, 2); assert.strictEqual(LPL.progress.guided.check(lp), true); assert.deepStrictEqual(lp.progress(1), { done: 2, total: 3, pct: 67 });
+    lp = mk(LPM, LPL.progress.guided); lp.toggle(1, 1); assert.strictEqual(LPL.progress.guided.check(lp), false); ok('Loop: progress with only one item ticked is not two of three');
+    lp = mk(LPM, LPL.progress.unguided); lp.removeItem(1, 1); lp.toggle(1, 2); lp.toggle(1, 3); lp.toggle(1, 4); assert.strictEqual(LPL.progress.unguided.check(lp), true);
+    lp = mk(LPM, LPL.progress.unguided); lp.toggle(1, 2); lp.toggle(1, 3); lp.toggle(1, 4); assert.strictEqual(LPL.progress.unguided.check(lp), false); ok('Loop: keeping the item that no longer applies stops progress reaching 100%');
+    lp = mk(LPM, LPL.tidy.guided); lp.removeItem(1, 2); assert.strictEqual(LPL.tidy.guided.check(lp), true);
+    lp = mk(LPM, LPL.tidy.guided); lp.removeItem(1, 1); assert.strictEqual(LPL.tidy.guided.check(lp), false); ok('Loop: removing the wrong item is rejected');
+    lp = mk(LPM, LPL.tidy.unguided); lp.removeItem(1, 1); lp.removeItem(1, 2); assert.strictEqual(LPL.tidy.unguided.check(lp), true);
+    lp = mk(LPM, LPL.tidy.unguided); lp.removeItem(1, 3); assert.strictEqual(LPL.tidy.unguided.check(lp), false); ok('Loop: removing the item that is not finished is rejected');
+  }
+  {
+    // Power BI: page filters, table totals and status colour (new lessons)
+    const PBL2 = byId(require('../public/powerbi/lessons.js')), PBM2 = require('../public/assets/js/powerbi.js');
+    for (const st of ['guided', 'unguided']) for (const l of ['page-filter', 'table-totals', 'status-colour']) { const x = new PBM2(null); x.load(PBL2[l][st].setup); assert.strictEqual(PBL2[l][st].check(x), false, l + ' ' + st + ' must be false when untouched'); }
+    let pb = mk(PBM2, PBL2['page-filter'].guided); pb.setPageFilter('Region', 'North'); assert.strictEqual(PBL2['page-filter'].guided.check(pb), true);
+    pb = mk(PBM2, PBL2['page-filter'].guided); pb.setPageFilter('Region', 'South'); assert.strictEqual(PBL2['page-filter'].guided.check(pb), false); ok('Power BI: a page filter on the wrong region is rejected');
+    pb = mk(PBM2, PBL2['page-filter'].unguided); pb.setPageFilter('Product', 'Pens'); assert.strictEqual(PBL2['page-filter'].unguided.check(pb), true);
+    pb = mk(PBM2, PBL2['page-filter'].unguided); pb.setPageFilter('Region', 'North'); assert.strictEqual(PBL2['page-filter'].unguided.check(pb), false); ok('Power BI: filtering on Region instead of Product is rejected');
+    pb = mk(PBM2, PBL2['page-filter'].guided); pb.setPageFilter('Region', 'North'); pb.setPageFilter(null, null); assert.equal(pb.pageFilter, null); ok('Power BI: clearing the page filter shows every region again');
+    pb = mk(PBM2, PBL2['table-totals'].guided); pb.visuals.push({ id: 9, type: 'table', field: 'Region', value: 'Amount' }); assert.strictEqual(PBL2['table-totals'].guided.check(pb), true);
+    pb = mk(PBM2, PBL2['table-totals'].guided); pb.visuals.push({ id: 9, type: 'table', field: 'Region', value: 'Units' }); assert.strictEqual(PBL2['table-totals'].guided.check(pb), false); ok('Power BI: a table summing Units instead of Amount is rejected, even with a total row');
+    pb = mk(PBM2, PBL2['table-totals'].unguided); pb.visuals.push({ id: 9, type: 'table', field: 'Product', value: 'Units' }); assert.strictEqual(PBL2['table-totals'].unguided.check(pb), true);
+    pb = mk(PBM2, PBL2['table-totals'].unguided); pb.visuals.push({ id: 9, type: 'table', field: 'Region', value: 'Units' }); assert.strictEqual(PBL2['table-totals'].unguided.check(pb), false); ok('Power BI: grouping the units table by Region instead of Product is rejected');
+    assert.strictEqual(new PBM2(null).tableData(99).length, 0); ok('Power BI: a table with no fields shows nothing');
+    pb = mk(PBM2, PBL2['status-colour'].guided); pb.recordStatus('north', 550, 500); assert.strictEqual(PBL2['status-colour'].guided.check(pb), true);
+    pb = mk(PBM2, PBL2['status-colour'].guided); pb.recordStatus('north', 480, 500); assert.strictEqual(PBL2['status-colour'].guided.check(pb), false); ok('Power BI: a below-target total recorded as on track is rejected');
+    pb = mk(PBM2, PBL2['status-colour'].unguided); pb.recordStatus('south', 400, 200); pb.recordStatus('west', 70, 200); pb.recordStatus('blank', '', 200); assert.strictEqual(PBL2['status-colour'].unguided.check(pb), true);
+    pb = mk(PBM2, PBL2['status-colour'].unguided); pb.recordStatus('south', 400, 200); pb.recordStatus('west', 70, 200); pb.recordStatus('blank', '', 200); pb.statuses.blank = 'below'; assert.strictEqual(PBL2['status-colour'].unguided.check(pb), false); ok('Power BI: a missing value marked below instead of unknown is rejected');
+    assert.strictEqual(new PBM2(null).status(null, 100), 'unknown'); assert.strictEqual(new PBM2(null).status(99.5, 100), 'below'); assert.strictEqual(new PBM2(null).status(100, 100), 'on track'); ok('Power BI: the status boundary: exactly on target is on track, just under is below');
+  }
+  {
+    // Power Apps: galleries, collections and patch (new lessons)
+    const PPL = byId(require('../public/powerapps/lessons.js')), PPM = require('../public/assets/js/powerapps.js');
+    for (const st of ['guided', 'unguided']) for (const l of ['gallery', 'collect', 'patch']) { const x = new PPM(null); x.load(PPL[l][st].setup); assert.strictEqual(PPL[l][st].check(x), false, l + ' ' + st + ' must be false when untouched'); }
+    let pp = mk(PPM, PPL.gallery.guided); pp.controls.push({ id: 9, name: 'Gallery1', type: 'Gallery', props: { Items: 'Filter(Tasks, owner, "Ana")' } }); assert.strictEqual(PPL.gallery.guided.check(pp), true);
+    pp = mk(PPM, PPL.gallery.guided); pp.controls.push({ id: 9, name: 'Gallery1', type: 'Gallery', props: { Items: 'Filter(Tasks, owner, "Ben")' } }); assert.strictEqual(PPL.gallery.guided.check(pp), false); ok('Power Apps: a gallery filtered on the wrong person is rejected');
+    pp = mk(PPM, PPL.gallery.guided); pp.controls.push({ id: 9, name: 'Gallery1', type: 'Gallery', props: { Items: 'Tasks' } }); assert.strictEqual(PPL.gallery.guided.check(pp), false); ok('Power Apps: a gallery with no filter, showing every task, is rejected');
+    pp = mk(PPM, PPL.gallery.unguided); pp.controls.push({ id: 9, name: 'Gallery1', type: 'Gallery', props: { Items: 'Filter(Tasks, owner, "yes")' } }); assert.strictEqual(PPL.gallery.unguided.check(pp), false); ok('Power Apps: filtering on the wrong field is rejected');
+    assert.strictEqual(new PPM(null).filterRows('Nope', 'owner', 'Ana'), null); ok('Power Apps: filtering a table that does not exist returns nothing, not an error');
+    pp = mk(PPM, PPL.collect.guided); pp.collect('Picked', { id: 2, title: 'Review deck' }); assert.strictEqual(PPL.collect.guided.check(pp), true);
+    pp = mk(PPM, PPL.collect.guided); pp.collect('Picked', { id: 1, title: 'Write brief' }); assert.strictEqual(PPL.collect.guided.check(pp), false); ok('Power Apps: collecting the wrong task is rejected');
+    pp = mk(PPM, PPL.collect.guided); pp.collect('Picked', { id: 2, title: 'Review deck' }); pp.collect('Picked', { id: 2, title: 'Review deck' }); assert.strictEqual(PPL.collect.guided.check(pp), false); ok('Power Apps: collecting the same record twice is rejected');
+    pp = mk(PPM, PPL.collect.unguided); pp.collect('Picked', { id: 1, title: 'Write brief' }); pp.collect('Picked', { id: 3, title: 'Book room' }); assert.strictEqual(PPL.collect.unguided.check(pp), true);
+    pp = mk(PPM, PPL.collect.unguided); pp.collect('Picked', { id: 1, title: 'Write brief' }); pp.collect('Picked', { id: 2, title: 'Review deck' }); assert.strictEqual(PPL.collect.unguided.check(pp), false); ok('Power Apps: collecting a task that was not asked for is rejected');
+    pp = mk(PPM, PPL.patch.guided); pp.patch('Tasks', 'id', 1, { done: 'yes' }); assert.strictEqual(PPL.patch.guided.check(pp), true);
+    pp = mk(PPM, PPL.patch.guided); pp.patch('Tasks', 'id', 2, { done: 'yes' }); assert.strictEqual(PPL.patch.guided.check(pp), false); ok('Power Apps: patching the wrong record is rejected');
+    pp = mk(PPM, PPL.patch.unguided); pp.patch('Tasks', 'id', 2, { done: 'yes' }); assert.strictEqual(PPL.patch.unguided.check(pp), true);
+    pp = mk(PPM, PPL.patch.unguided); pp.patch('Tasks', 'id', 2, { done: 'yes', title: 'Changed' }); assert.strictEqual(PPL.patch.unguided.check(pp), false); ok('Power Apps: a patch that also changes the title is rejected');
+    pp = mk(PPM, PPL.patch.unguided); const before = JSON.stringify(pp.tables); pp.patch('Tasks', 'id', 99, { done: 'yes' }); assert.strictEqual(JSON.stringify(pp.tables), before); ok('Power Apps: patching a record that does not exist changes nothing');
+  }
+  {
+    // Copilot: checking sources, formats and sensitive details (new lessons)
+    const CPL = byId(require('../public/copilot/lessons.js')), CPM = require('../public/assets/js/copilot.js');
+    for (const st of ['guided', 'unguided']) for (const l of ['check-sources', 'format', 'sensitive']) { const x = new CPM(null); x.load(CPL[l][st].setup); assert.strictEqual(CPL[l][st].check(x), false, l + ' ' + st + ' must be false when untouched'); }
+    let cp = mk(CPM, CPL['check-sources'].guided); cp.attach('Q3-report.docx'); cp.send('Summarise this file for the team'); assert.strictEqual(CPL['check-sources'].guided.check(cp), true);
+    cp = mk(CPM, CPL['check-sources'].guided); cp.send('Summarise this file for the team'); assert.strictEqual(CPL['check-sources'].guided.check(cp), false); ok('Copilot: a summary asked without attaching the file is rejected');
+    cp = mk(CPM, CPL['check-sources'].unguided); cp.attach('Budget.xlsx'); cp.send('Summarise this file for the team'); assert.strictEqual(CPL['check-sources'].unguided.check(cp), true);
+    assert.strictEqual(new CPM(null).sourced('Revenue doubled last year.', 'Q3-report.docx'), false); ok('Copilot: a reply with an invented claim is not sourced from the file');
+    cp = mk(CPM, CPL.format.guided); cp.attach('Meeting-notes.docx'); cp.send('List the action items as a numbered list'); assert.strictEqual(CPL.format.guided.check(cp), true);
+    cp = mk(CPM, CPL.format.guided); cp.attach('Meeting-notes.docx'); cp.send('Tell me about the meeting'); assert.strictEqual(CPL.format.guided.check(cp), false); ok('Copilot: a prompt that does not name a list format is rejected');
+    cp = mk(CPM, CPL.format.unguided); cp.attach('Q3-report.docx'); cp.send('Summarise Q3 in three short bullet points'); assert.strictEqual(CPL.format.unguided.check(cp), true);
+    cp = mk(CPM, CPL.format.unguided); cp.attach('Q3-report.docx'); cp.send('Summarise Q3 in bullet points'); assert.strictEqual(CPL.format.unguided.check(cp), false); ok('Copilot: asking for bullets without the number is rejected');
+    cp = mk(CPM, CPL.sensitive.guided); cp.send('Write a refund letter for card [card number]'); assert.strictEqual(CPL.sensitive.guided.check(cp), true);
+    cp = mk(CPM, CPL.sensitive.guided); cp.send('Write a refund letter for card 4111 1111 1111 1111'); assert.strictEqual(CPL.sensitive.guided.check(cp), false); ok('Copilot: a card number left in the refund prompt is rejected');
+    cp = mk(CPM, CPL.sensitive.unguided); cp.send('Write a short welcome note for the employee [employee ID]'); assert.strictEqual(CPL.sensitive.unguided.check(cp), true);
+    cp = mk(CPM, CPL.sensitive.unguided); cp.send('Write a welcome note for employee 123-45-6789'); assert.strictEqual(CPL.sensitive.unguided.check(cp), false); ok('Copilot: a national ID number in the welcome prompt is rejected');
+    assert.deepStrictEqual(new CPM(null).sensitive('draft a thank you note'), []); assert.ok(new CPM(null).sensitive('the password is hunter2').includes('a password')); ok('Copilot: a clean prompt passes and a password is flagged');
+  }
+  // Language: every language's keys exist in English, and every marked page key is defined in English
+  {
+    const fsx = require('fs'), pth = require('path');
+    global.window = {}; for (const f of fsx.readdirSync(pth.join(__dirname, '..', 'public', 'assets', 'i18n'))) require('../public/assets/i18n/' + f);
+    const en = Object.keys(window.I18N_MESSAGES.en);
+    for (const lang of Object.keys(window.I18N_MESSAGES)) { const missing = Object.keys(window.I18N_MESSAGES[lang]).filter(k => !en.includes(k)); assert.deepStrictEqual(missing, [], lang + ' uses keys English does not define'); }
+    const used = new Set(); const walk = d => fsx.readdirSync(d, { withFileTypes: true }).forEach(e => { const f = pth.join(d, e.name); if (e.isDirectory()) walk(f); else if (f.endsWith('.html')) { for (const m of fsx.readFileSync(f, 'utf8').matchAll(/data-i18n(?:-attr)?="([^"]+)"/g)) m[1].split(',').forEach(p => used.add(p.includes(':') ? p.split(':')[1].trim() : p.trim())); } });
+    walk(pth.join(__dirname, '..', 'public'));
+    const undefinedKeys = [...used].filter(k => !en.includes(k)); assert.deepStrictEqual(undefinedKeys, [], 'pages use keys that English does not define');
+    ok(`language: ${Object.keys(window.I18N_MESSAGES).length} languages, ${en.length} English keys, ${used.size} keys used on pages, none undefined`);
+    delete global.window;
+  }
+  // Excel: French function names and semicolons (converter is used by the formula path)
+  {
+    const FNM = require('../public/assets/js/formula-names.js');
+    assert.strictEqual(FNM.toInternal('=SOMME(A1;A4)'), '=SUM(A1,A4)'); ok('French formulas: SOMME with semicolons becomes SUM with commas');
+    assert.strictEqual(FNM.toInternal('=SOMME.SI(B1:B4;">5";C1:C4)'), '=SUMIF(B1:B4,">5",C1:C4)'); ok('French formulas: SOMME.SI keeps its full name and a quoted criterion is untouched');
+    assert.strictEqual(FNM.toInternal('=SI(A1>5;"oui; ok";"non")'), '=IF(A1>5,"oui; ok","non")'); ok('French formulas: a semicolon inside quoted text is not a separator');
+    assert.strictEqual(FNM.toInternal('=RECHERCHEV(A2;B1:C9;2;FAUX)'), '=VLOOKUP(A2,B1:C9,2,FALSE)'); ok('French formulas: RECHERCHEV and FAUX convert');
+    assert.strictEqual(FNM.toDisplay('=SUM(A1,A4)'), '=SOMME(A1;A4)'); ok('English formulas show French names and semicolons in a French sheet');
+    assert.strictEqual(FNM.toDisplay(FNM.toInternal('=MOYENNE(B1:B5)')), '=MOYENNE(B1:B5)'); ok('French names survive a round trip');
+    assert.strictEqual(FNM.toInternal('=SUM(B1:B4)'), '=SUM(B1:B4)'); ok('English formulas are unchanged by the converter');
+    // the sheet calculates a French formula to the same value as the English one
+    global.FormulaNames = FNM; const sh = new Sheet(null); sh.load({ B1: 40, B2: 3, B3: '=SOMME(B1;B2)', B4: '=SUM(B1,B2)' }); delete global.FormulaNames;
+    assert.strictEqual(sh.v('B3'), 43); assert.strictEqual(sh.v('B4'), 43); ok('French and English formulas give the same value in the sheet');
+  }
+  // Teams: reactions, file sharing and meetings (new lessons)
+  const TMS = require('../public/assets/js/teams.js'), TML = byId(require('../public/teams/lessons.js'));
+  for (const st of ['guided', 'unguided']) for (const l of ['reactions', 'share-file', 'meeting']) { const x = new TMS(null); x.load(TML[l][st].setup); assert.ok(!TML[l][st].check(x), l + ' ' + st + ' must not pass untouched'); }
+  let tm = mk(TMS, TML.reactions.guided); tm.react('p1', '👍'); assert.ok(TML.reactions.guided.check(tm)); tm.react('p1', '👍'); assert.ok(!TML.reactions.guided.check(tm)); ok('Teams: a reaction can be removed by reacting again');
+  tm = mk(TMS, TML.reactions.guided); tm.post('thanks'); assert.ok(!TML.reactions.guided.check(tm)); ok('Teams: replying instead of reacting is rejected');
+  tm = mk(TMS, TML.reactions.unguided); tm.react('p1', '❓'); tm.react('p2', '✅'); assert.ok(TML.reactions.unguided.check(tm)); tm = mk(TMS, TML.reactions.unguided); tm.react('p1', '✅'); tm.react('p2', '✅'); assert.ok(!TML.reactions.unguided.check(tm)); ok('Teams: the wrong reaction on a post is rejected');
+  tm = mk(TMS, TML['share-file'].guided); tm.channel = 'Projects'; tm.shareFile('budget.xlsx'); tm.tab = 'Files'; assert.ok(TML['share-file'].guided.check(tm)); tm = mk(TMS, TML['share-file'].guided); tm.channel = 'General'; tm.shareFile('budget.xlsx'); tm.tab = 'Files'; assert.ok(!TML['share-file'].guided.check(tm)); ok('Teams: a file shared in the wrong channel is rejected');
+  tm = mk(TMS, TML['share-file'].unguided); tm.channel = 'General'; tm.shareFile('agenda.docx'); tm.post('Please read before Monday'); assert.ok(TML['share-file'].unguided.check(tm)); tm = mk(TMS, TML['share-file'].unguided); tm.channel = 'General'; tm.shareFile('agenda.docx'); assert.ok(!TML['share-file'].unguided.check(tm)); ok('Teams: a file without the requested message is rejected');
+  tm = mk(TMS, TML.meeting.guided); tm.channel = 'Projects'; tm.inviteMeeting('Sprint review', ['Ana', 'Ben']); assert.ok(TML.meeting.guided.check(tm)); tm = mk(TMS, TML.meeting.guided); tm.channel = 'General'; tm.inviteMeeting('Sprint review', ['Ana', 'Ben']); assert.ok(!TML.meeting.guided.check(tm)); ok('Teams: a meeting started in the wrong channel is rejected');
+  tm = mk(TMS, TML.meeting.unguided); tm.channel = 'General'; tm.inviteMeeting('Budget decision', ['Cy']); assert.ok(TML.meeting.unguided.check(tm)); tm = mk(TMS, TML.meeting.unguided); tm.channel = 'General'; tm.inviteMeeting('Budget decision', ['Cy', 'Ana']); assert.ok(!TML.meeting.unguided.check(tm)); ok('Teams: inviting too many people is rejected');
+  tm = mk(TMS, TML.meeting.guided); tm.inviteMeeting('   ', ['Ana']); assert.equal(tm.meetings.length, 0); ok('Teams: a meeting needs a title');
+  ok('Teams: all new lessons solvable; wrong approaches rejected');
+
   const O = byId(require('../public/outlook/lessons.js')), T = byId(require('../public/teams/lessons.js')), D = byId(require('../public/onedrive/lessons.js')), H = byId(require('../public/sharepoint/lessons.js'));
   const untouched = (Sim, ls) => { for (const st of ['guided', 'unguided']) for (const l of Object.values(ls)) { const x = new Sim(null); x.load(l[st].setup); assert.ok(!l[st].check(x), l.id + ' ' + st + ' must not pass untouched'); } };
   untouched(OL, O); untouched(TM, T); untouched(OD, D); untouched(SP, H);
-  const mk = (Sim, g) => { const x = new Sim(null); x.load(g.setup); return x; };
   let o = mk(OL, O.compose.guided); o.compose(); o.send({ to: 'ben@contoso.com', cc: 'ana@contoso.com', bcc: '', subject: 'Budget approval needed', body: 'Please approve.' }); assert.ok(O.compose.guided.check(o)); assert.equal(o.steps, 2);
   o = mk(OL, O.compose.unguided); o.compose(); o.send({ to: 'ana@contoso.com', cc: '', bcc: 'ben@contoso.com; cy@contoso.com', subject: 'Launch date', body: 'Friday' }); assert.ok(O.compose.unguided.check(o));
   o = mk(OL, O.reply.guided); o.sel = 'm1'; o.reply(false); assert.equal(o.draft.to, 'ana@contoso.com'); o.send({ ...o.draft, body: 'Yes!' }); assert.ok(O.reply.guided.check(o));
@@ -284,6 +575,50 @@ const server = require('./server'), Sheet = require('../public/assets/js/sheet.j
   cp = mk(CPL, CPLL.iterate.guided); cp.send('Draft a new email to my manager about the budget'); assert.ok(!CPLL.iterate.guided.check(cp)); ok('Copilot: starting over instead of refining is rejected');
   cp = mk(CPL, CPLL.iterate.unguided); cp.send('Make it formal and use bullet points'); assert.ok(CPLL.iterate.unguided.check(cp)); assert.ok(cp.lastAI().startsWith('Dear colleague,'));
   ok('Phase 5b: all 9 lessons solvable; wrong approaches rejected');
+  // Deeper PowerPoint: layouts, transitions, animations, notes and show, sections
+  const PP2 = byId(require('../public/powerpoint/lessons.js')); const SL2 = require('../public/assets/js/slides.js'); const ps2 = g => { const x = new SL2(null); x.load(g.setup); return x; };
+  let q1 = ps2(PP2.layouts.guided); q1.sel = 1; q1.setLayout('two'); q1.slides[1].body = 'Cheaper'; q1.slides[1].body2 = 'Faster'; assert.ok(PP2.layouts.guided.check(q1));
+  q1 = ps2(PP2.layouts.guided); q1.sel = 1; q1.setLayout('content'); q1.slides[1].body = 'Cheaper'; q1.slides[1].body2 = 'Faster'; assert.ok(!PP2.layouts.guided.check(q1)); ok('PowerPoint: right text in the wrong layout is rejected');
+  q1 = ps2(PP2.layouts.unguided); q1.sel = 1; q1.setLayout('section'); q1.slides[1].body = 'Q3 numbers'; assert.ok(PP2.layouts.unguided.check(q1));
+  q1 = ps2(PP2.transitions.guided); q1.setTransition('Fade'); q1.applyTransitionAll(); assert.ok(PP2.transitions.guided.check(q1)); assert.equal(q1.steps, 2);
+  q1 = ps2(PP2.transitions.guided); q1.setTransition('Fade'); assert.ok(!PP2.transitions.guided.check(q1)); ok('PowerPoint: one slide only is not the whole deck');
+  q1 = ps2(PP2.transitions.guided); q1.setTransition('Fade'); q1.sel = 1; q1.setTransition('Push'); q1.sel = 2; q1.setTransition('Wipe'); assert.ok(PP2.transitions.guided.warn(q1)); ok('PowerPoint: a different transition on every slide triggers the consistency warning');
+  q1 = ps2(PP2.transitions.unguided); q1.sel = 1; q1.setTransition('Push'); q1.applyTransitionAll(); assert.ok(!PP2.transitions.unguided.check(q1)); q1.sel = 0; q1.setTransition('None'); assert.ok(PP2.transitions.unguided.check(q1)); assert.equal(q1.steps, 3);
+  q1 = ps2(PP2.animations.guided); q1.sel = 1; q1.setAnim('Fade'); q1.setAnimPara(); assert.ok(PP2.animations.guided.check(q1)); assert.equal(q1.steps, 2);
+  q1 = ps2(PP2.animations.guided); q1.sel = 1; q1.setAnim('Fade'); assert.ok(!PP2.animations.guided.check(q1)); ok('PowerPoint: an effect without "one by one" is rejected');
+  q1 = ps2(PP2.animations.guided); q1.sel = 0; q1.setAnimPara(); assert.equal(q1.steps, 0); q1.setAnim('Fade'); q1.sel = 1; q1.setAnim('Fade'); assert.ok(PP2.animations.guided.warn(q1)); ok('PowerPoint: animating several slides triggers the restraint warning');
+  q1 = ps2(PP2.animations.unguided); q1.sel = 2; q1.setAnim('Fly In'); assert.ok(PP2.animations.unguided.check(q1)); q1.setAnimPara(); assert.ok(!PP2.animations.unguided.check(q1));
+  q1 = ps2(PP2['notes-show'].guided); q1.sel = 1; q1.slides[1].notes = 'Mention the 8% growth'; q1.startShow('current'); assert.ok(PP2['notes-show'].guided.check(q1)); assert.deepEqual(q1.lastShow, { from: 1 });
+  q1 = ps2(PP2['notes-show'].guided); q1.sel = 1; q1.slides[1].notes = 'Mention the 8% growth'; q1.startShow('begin'); assert.ok(!PP2['notes-show'].guided.check(q1)); ok('PowerPoint: starting the show from the wrong place is rejected');
+  q1 = ps2(PP2['notes-show'].unguided); q1.sel = 2; q1.slides[2].notes = 'Thank the team'; q1.startShow('begin'); assert.ok(PP2['notes-show'].unguided.check(q1));
+  q1 = ps2(PP2.animations.guided); q1.sel = 1; q1.setAnim('Fade'); q1.setAnimPara(); q1.startShow('current'); q1.showStep(1); assert.equal(q1.show.rev, 1); q1.showStep(1); q1.showStep(1); assert.equal(q1.show.idx, 1); q1.showStep(1); assert.equal(q1.show.idx, 2); q1.showStep(-1); assert.equal(q1.show.idx, 1); assert.equal(q1.show.rev, 0); q1.showStep(1); q1.showStep(1); q1.showStep(1); q1.showStep(1); assert.equal(q1.show.idx, 2); q1.showStep(1); assert.equal(q1.show, null); ok('PowerPoint: slide show reveals bullets one by one, then moves on');
+  q1 = ps2(PP2.sections.guided); q1.addSection('Intro'); q1.sel = 3; q1.addSection('Results'); assert.ok(PP2.sections.guided.check(q1)); assert.deepEqual(q1.sections(), [{ name: 'Intro', index: 0 }, { name: 'Results', index: 3 }]); assert.equal(q1.steps, 2);
+  q1 = ps2(PP2.sections.guided); q1.addSection('Intro'); q1.sel = 2; q1.addSection('Results'); assert.ok(!PP2.sections.guided.check(q1)); q1.addSection('   '); assert.equal(q1.steps, 2); ok('PowerPoint: a section on the wrong slide is rejected, and empty names are refused');
+  q1 = ps2(PP2.sections.unguided); q1.addSection('Plan'); q1.sel = 2; q1.addSection('Delivery'); assert.ok(PP2.sections.unguided.check(q1));
+  ok('Deeper PowerPoint: all 5 new lessons solvable; wrong approaches rejected');
+  // Deeper Outlook: attachments, triage, rules, calendar
+  const OL2 = byId(require('../public/outlook/lessons.js')), OLS = require('../public/assets/js/outlook.js'); const mo = g => { const x = new OLS(null); x.load(g.setup); return x; };
+  for (const st of ['guided', 'unguided']) for (const l of Object.values(OL2)) assert.ok(!l[st].check(mo(l[st])), l.id + ' ' + st + ' must not pass untouched');
+  let ol = mo(OL2.attachments.guided); ol.compose(); ol.attach('budget.xlsx'); ol.send({ to: 'ben@contoso.com', cc: '', bcc: '', subject: 'Budget', body: 'Please see the attached budget' }); assert.ok(OL2.attachments.guided.check(ol)); assert.equal(ol.steps, 3);
+  ol = mo(OL2.attachments.guided); ol.compose(); ol.send({ to: 'ben@contoso.com', cc: '', bcc: '', subject: 'Budget', body: 'Please see the attached budget', attach: [] }); assert.ok(!OL2.attachments.guided.check(ol) && OL2.attachments.guided.warn(ol)); ok('Outlook: "see the attached" with no file is rejected with a warning');
+  ol = mo(OL2.attachments.unguided); ol.compose(); ol.attach('agenda.docx'); ol.attach('agenda.docx'); ol.attach('photo.jpg'); assert.deepEqual(ol.draft.attach, ['agenda.docx', 'photo.jpg']); ol.send({ to: 'ana@contoso.com', cc: '', bcc: '', subject: 'Meeting prep', body: 'Files for tomorrow' }); assert.ok(OL2.attachments.unguided.check(ol)); assert.equal(ol.steps, 4); assert.equal(ol.sent()[0].attach.length, 2);
+  ol = mo(OL2.attachments.guided); ol.msgs.push({ id: 'x', folder: 'inbox', from: 'a@b.c', to: [], cc: [], subject: 's', body: '', attach: [] }, { id: 'y', folder: 'inbox', from: 'a@b.c', to: [], cc: [], subject: 's2', body: '', attach: ['f.txt'] }); ol.q = 'hasattachments:yes'; assert.deepEqual(ol.visible().map(m => m.id), ['y']); ok('Outlook: search treats an empty attachment list as no attachment');
+  ol = mo(OL2.triage.guided); [['m1', 'deleted'], ['m4', 'deleted'], ['m2', 'archive'], ['m5', 'archive']].forEach(([id, f]) => { ol.sel = id; ol.move(f); }); ol.sel = 'm3'; ol.flag(); assert.ok(OL2.triage.guided.check(ol)); assert.equal(ol.steps, 5);
+  ol = mo(OL2.triage.guided); [['m1', 'deleted'], ['m4', 'deleted'], ['m2', 'archive'], ['m5', 'archive'], ['m3', 'archive']].forEach(([id, f]) => { ol.sel = id; ol.move(f); }); assert.ok(!OL2.triage.guided.check(ol)); ok('Outlook: archiving the message that needs a reply is rejected');
+  ol = mo(OL2.triage.unguided); [['m2', 'deleted'], ['m4', 'deleted'], ['m6', 'deleted'], ['m1', 'archive'], ['m5', 'archive']].forEach(([id, f]) => { ol.sel = id; ol.move(f); }); ol.sel = 'm3'; ol.flag(); assert.ok(OL2.triage.unguided.check(ol));
+  ol = mo(OL2.rules.guided); ol.addRule({ field: 'from', text: 'news@shop.com', action: 'move', folder: 'Newsletters' }); ol.receive(); assert.ok(OL2.rules.guided.check(ol)); assert.equal(ol.steps, 2); assert.deepEqual(ol.incoming, []);
+  ol = mo(OL2.rules.guided); ol.receive(); ol.addRule({ field: 'from', text: 'news@shop.com', action: 'move', folder: 'Newsletters' }); assert.ok(!OL2.rules.guided.check(ol)); ok('Outlook: a rule made after the mail arrived does not move it');
+  ol = mo(OL2.rules.guided); ol.addRule({ field: 'from', text: 'o', action: 'move', folder: 'Newsletters' }); ol.receive(); assert.ok(!OL2.rules.guided.check(ol) && OL2.rules.guided.warn(ol)); ok('Outlook: an over-broad rule that moves the lunch message is rejected with a warning');
+  ol = mo(OL2.rules.guided); ol.addRule({ field: 'from', text: '  ', action: 'move', folder: 'Newsletters' }); assert.equal(ol.rules.length, 0); ol.addFolder('inbox'); ol.addFolder('Newsletters'); ol.addFolder(''); assert.deepEqual(ol.folders, ['Newsletters']); ok('Outlook: empty rules and duplicate folder names are refused');
+  ol = mo(OL2.rules.unguided); ol.addFolder('Invoices'); ol.addRule({ field: 'subject', text: 'invoice', action: 'move', folder: 'Invoices' }); ol.receive(); assert.ok(OL2.rules.unguided.check(ol)); assert.equal(ol.steps, 3);
+  ol = mo(OL2.rules.guided); ol.msgs.push({ id: 'z', folder: 'inbox', from: 'news@shop.com', to: [], cc: [], subject: 'Old', body: '' }); ol.addRule({ field: 'from', text: 'news@shop.com', action: 'move', folder: 'Newsletters', runNow: true }); assert.equal(ol.get('z').folder, 'Newsletters'); ol.addRule({ field: 'subject', text: 'lunch', action: 'flag' }); ol.receive(); assert.equal(ol.get('n3').flagged, true); ok('Outlook: "run now" sorts existing mail; flag rules mark new mail');
+  ol = mo(OL2.calendar.guided); ol.createMeeting({ title: 'Project sync', attendees: ['ana', 'ben'], day: 2, start: 14, dur: 30 }); assert.ok(OL2.calendar.guided.check(ol)); assert.equal(ol.steps, 1); assert.deepEqual(ol.conflicts(ol.lastMeeting()), []);
+  ol = mo(OL2.calendar.guided); ol.createMeeting({ title: 'Project sync', attendees: ['ana', 'ben'], day: 0, start: 10, dur: 30 }); assert.ok(!OL2.calendar.guided.check(ol)); assert.deepEqual(ol.conflicts(ol.lastMeeting()), ['ana']); ok('Outlook: a meeting that clashes with Ana is rejected and the assistant names her');
+  ol = mo(OL2.calendar.guided); assert.equal(ol.createMeeting({ title: ' ', attendees: ['ana'], day: 2, start: 14, dur: 30 }), false); assert.equal(ol.createMeeting({ title: 'x', attendees: [], day: 2, start: 14, dur: 30 }), false); assert.equal(ol.steps, 0);
+  const free = (g, who, dur) => { const o = mo(g), out = []; for (let d = 0; d < 5; d++) for (let h = 9; h + dur / 60 <= 17; h += 0.5) { if (!o.conflicts({ id: 'n', day: d, start: h, end: h + dur / 60, attendees: who }).length) out.push([d, h]); } return out; };
+  assert.deepEqual(free(OL2.calendar.guided, ['ana', 'ben'], 30), [[2, 14]]); assert.deepEqual(free(OL2.calendar.unguided, ['ana', 'ben', 'cy'], 60), [[2, 16]]); ok('Outlook: each calendar puzzle has exactly one correct slot (Wed 14:00 for 30 minutes; Wed 16:00 for an hour)');
+  ol = mo(OL2.calendar.unguided); ol.createMeeting({ title: 'Planning', attendees: ['cy', 'ana', 'ben'], day: 2, start: 16, dur: 60 }); assert.ok(OL2.calendar.unguided.check(ol));
+  ok('Deeper Outlook: all 4 new lessons solvable; wrong approaches rejected');
   // formula safety + errors
   s = new Sheet(null); s.load({ A1: '=alert(1)', A2: '=1/0', A3: '=A3', A4: '=1+', B1: '=(2+3)*4', B2: '=AVERAGE(1,2,3)' });
   assert.equal(s.v('A1'), '#ERR!'); assert.equal(s.v('A2'), '#DIV/0!'); assert.equal(s.v('A3'), '#CIRC!'); assert.equal(s.v('A4'), '#ERR!'); assert.equal(s.v('B1'), 20); assert.equal(s.v('B2'), 2);

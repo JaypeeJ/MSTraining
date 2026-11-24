@@ -1,8 +1,8 @@
 # Workbench: Microsoft tools training
 
-**Start with `handoff.md`.** It explains the goals, architecture, what is done, what is left, and how to continue.
+**Start with `handoff.md`.** The roadmap is in `improvement-plan.md`. It explains the goals, architecture, what is done, what is left, and how to continue.
 
-All 19 tools are live (70 lessons): Excel, Word, PowerPoint, Outlook, Teams, OneNote, OneDrive, SharePoint, Access, Project, Visio, Publisher, Forms, Power Automate, Planner, Loop, Power BI, Power Apps, Copilot.
+Each lesson has four stages: why it works, guided practice, on your own, and an optional timed speed run. The dashboard shows where to continue and which scores are worth another try. All 19 tools are live (84 lessons): Excel, Word, PowerPoint, Outlook, Teams, OneNote, OneDrive, SharePoint, Access, Project, Visio, Publisher, Forms, Power Automate, Planner, Loop, Power BI, Power Apps, Copilot.
 
 ## Run it on your computer
 1. Install Node.js 22.5 or newer (https://nodejs.org). Check with `node -v`.

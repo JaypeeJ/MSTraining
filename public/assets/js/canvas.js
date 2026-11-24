@@ -18,6 +18,17 @@
     remove() { if (!this.sel.length) return; this.op(() => { this.objs = this.objs.filter(o => !this.sel.includes(o.id)); this.conns = this.conns.filter(c => !this.sel.includes(c.id) && this.get(c.from) && this.get(c.to)); this.sel = []; }); }
     selectAll() { this.sel = this.visible().map(o => o.id); this.render(); }
     objsSel() { return this.sel.map(i => this.get(i)).filter(Boolean); }
+    // shape data: a named value kept on a shape (for example its owner), shown beside the label
+    setData(id, key, val) { const o = this.get(id); if (!o) return this.flash('Select a shape first'); const k = String(key || '').trim(); if (!k) return; this.op(() => { o.data = o.data || {}; o.data[k] = String(val || ''); }); }
+    // lanes: group the shapes by their owner, so each swimlane shows one role's steps
+    lanes() { const out = {}; this.objs.forEach(o => { const who = (o.data && o.data.owner) || 'Unassigned'; (out[who] = out[who] || []).push(o.text || o.kind); }); return out; }
+    // orphans: a step with no connector in or out is a mistake in a flowchart (except a single start or end)
+    orphans() { const linked = new Set(); this.conns.forEach(c => { linked.add(c.from); linked.add(c.to); }); return this.objs.filter(o => !linked.has(o.id)).map(o => o.text || o.kind); }
+    // pages: add a page to the publication, and move an object onto another page
+    addPage() { this.op(() => { this.pages = (this.pages || 1) + 1; }); }
+    moveToPage(id, n) { const o = this.get(id); if (!o || o.page === 'm') return this.flash('Select an object on a page first'); const target = Number(n); if (!Number.isInteger(target) || target < 1 || target > this.pages) return this.flash('Choose a page that exists'); this.op(() => { o.page = target; }); }
+    // print check: a text box whose text is longer than its box would be cut off when printed
+    overflows() { const per = 7.2, lineH = 19; return this.objs.filter(o => o.kind === 'text' && o.text).filter(o => { const perLine = Math.max(1, Math.floor(o.w / per)), lines = Math.ceil(o.text.length / perLine); return lines * lineH > o.h; }).map(o => o.text); }
     align(mode) {
       const s = this.objsSel(); if (s.length < 2) return this.flash('Select two or more objects first (Shift+click, or Ctrl+A)');
       this.op(() => { const l = Math.min(...s.map(o => o.x)), r = Math.max(...s.map(o => o.x + o.w)), t = Math.min(...s.map(o => o.y)), b = Math.max(...s.map(o => o.y + o.h));
@@ -35,18 +46,18 @@
       const arr = ['left', 'center', 'right', 'top', 'middle', 'bottom'].map(m => `<button data-al="${m}" title="Align ${m}">Align ${m[0].toUpperCase() + m.slice(1)}</button>`).join('');
       this.app = AppUI.shell(this.root, { name: this.cfg.name, color: this.cfg.color, tabs: pub ? ['File', 'Home', 'Insert', 'Page Design', 'View'] : ['File', 'Home', 'Insert', 'Design', 'View'], on: 1, tip: pub ? 'Shift+click or Ctrl+A to select several' : 'Select a shape and just start typing to label it',
         ribbon: `<div class="grp">${pub ? '' : '<button data-tool="select">↖ Pointer Tool</button><button data-tool="connect">⤳ Connector</button>'}${pub ? '<button data-master>Master Page</button>' : ''}</div><div class="grp">${arr}</div><div class="grp"><button data-dist="h">Distribute Horizontally</button><button data-dist="v">Distribute Vertically</button></div>`,
-        body: `<div class="cvw"><div class="cv-pal"><h5>${pub ? 'Objects' : 'Shapes'}</h5>${pal.map(k => `<button data-k="${k}">${LBL[k]}</button>`).join('')}${pub ? '<h5>Pages</h5><div class="cv-pg"></div>' : ''}</div><div class="cv-box" tabindex="0" aria-label="Drawing canvas"><svg class="cv" viewBox="0 0 600 360"></svg></div></div>` });
+        body: `<div class="cvw${this.cfg.pub ? '' : ' has-data'}"><div class="cv-pal"><h5>${pub ? 'Objects' : 'Shapes'}</h5>${pal.map(k => `<button data-k="${k}">${LBL[k]}</button>`).join('')}<button data-edittext>✎ Edit text</button>${pub ? '<h5>Pages</h5><div class="cv-pg"></div>' : ''}</div><div class="cv-box" tabindex="0" aria-label="Drawing canvas"><svg class="cv" viewBox="0 0 600 360"></svg></div><aside class="cv-data" aria-label="Shape data"></aside></div>` });
       const $ = s => this.app.querySelector(s); this.svg = $('.cv'); this.box = $('.cv-box'); this.fe = this.box; this.pg = $('.cv-pg');
       $('.app-ribbon').addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
         if (d.al) this.align(d.al); else if (d.dist) this.distribute(d.dist); else if (d.master !== undefined) this.setMaster(!this.mastering); else if (d.tool) { this.tool = d.tool; this.pend = null; this.render(); }
         this.box.focus();
       });
-      $('.cv-pal').addEventListener('click', e => { const b = e.target.closest('[data-k]'), p = e.target.closest('[data-p]'); if (b) { this.tool = 'place:' + b.dataset.k; this.render(); this.flash('Click the drawing area to place it'); } if (p) this.setPage(+p.dataset.p); });
+      $('.cv-pal').addEventListener('click', e => { if (e.target.closest('[data-edittext]')) { const sel = this.objsSel()[0]; if (!sel) return this.flash('Select a shape first'); this.startEdit(sel.id); return; } const b = e.target.closest('[data-k]'), p = e.target.closest('[data-p]'), ap = e.target.closest('[data-addpage]'), mv = e.target.closest('[data-movepage]'); if (b) { this.tool = 'place:' + b.dataset.k; this.render(); this.flash('Click the drawing area to place it'); } if (p) this.setPage(+p.dataset.p); if (ap) this.addPage(); if (mv) { const sel = this.objsSel()[0]; if (!sel) return this.flash('Select an object first'); this.moveToPage(sel.id, +mv.dataset.movepage); } });
       const pt = e => { const r = this.svg.getBoundingClientRect(); return { x: (e.clientX - r.left) * 600 / r.width, y: (e.clientY - r.top) * 360 / r.height }; };
       let drag = null;
       this.svg.addEventListener('mousedown', e => {
-        if (this.editing) return this.finishEdit(); e.preventDefault(); const p = pt(e), og = e.target.closest('[data-o]'), cg = e.target.closest('[data-c]'); this.box.focus();
+        if (this.editing && e.detail !== 2) return this.finishEdit(); if (e.detail === 2 && this.editing) return; e.preventDefault(); const p = pt(e), og = e.target.closest('[data-o]'), cg = e.target.closest('[data-c]'); this.box.focus();
         if (og) {
           const id = og.dataset.o, o = this.get(id);
           if (this.tool === 'connect') { if (!this.pend) { this.pend = id; this.sel = [id]; this.render(); } else { const a = this.pend; this.pend = null; this.connect(a, id); } return; }
@@ -55,9 +66,10 @@
         } else if (cg) { this.sel = [cg.dataset.c]; this.render(); }
         else if (this.tool.startsWith('place:')) this.add(this.tool.slice(6), p.x, p.y); else { this.sel = []; this.pend = null; this.render(); }
       });
+      this.svg.addEventListener('mousedown', e => { if (this.editing || e.detail !== 2) return; const hit = e.target.closest('[data-o]') || e.target.closest('[data-c]'); if (hit) this.startEdit(hit.dataset.o || hit.dataset.c); }, true);
       this.svg.addEventListener('mousemove', e => { if (!drag) return; const p = pt(e), o = this.get(drag.id); o.x = Math.max(0, p.x - drag.dx); o.y = Math.max(0, p.y - drag.dy); drag.moved = true; this.render(); });
       document.addEventListener('mouseup', () => { if (drag && drag.moved) { const o = this.get(drag.id); o.x = snap(o.x); o.y = snap(o.y); this.steps++; this.render(); this.onChange(this); } drag = null; });
-      this.svg.addEventListener('dblclick', e => { const og = e.target.closest('[data-o]'), cg = e.target.closest('[data-c]'); if (og || cg) this.startEdit((og || cg).dataset.o || (og || cg).dataset.c); });
+      
       this.box.addEventListener('keydown', e => {
         if (this.editing) return; const k = e.key;
         if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'a') { e.preventDefault(); this.keys++; return this.selectAll(); }
@@ -65,11 +77,21 @@
         if (k.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && this.sel.length === 1) { e.preventDefault(); this.startEdit(this.sel[0], k); }
       });
     }
+    renderMove() { const el = this.app.querySelector('.cv-pal'); if (!el || !this.cfg.pub) return; let row = el.querySelector('.cv-move'); const o = this.objsSel()[0]; if (!row) { row = document.createElement('div'); row.className = 'cv-move'; el.appendChild(row); } row.innerHTML = o && o.page !== 'm' ? '<h5>Move to page</h5>' + Array.from({ length: this.pages }, (_, i) => `<button data-movepage="${i + 1}" class="${o.page === i + 1 ? 'on' : ''}">Page ${i + 1}</button>`).join('') : ''; }
+    renderData() {
+      const el = this.app.querySelector('.cv-data'); if (!el) return; const o = this.objsSel()[0];
+      if (!o) { el.innerHTML = '<h5>Shape data</h5><p class="muted">Select a shape to see and add its data.</p>'; return; }
+      const rows = Object.entries(o.data || {}).map(([k, v]) => `<div class="sdr"><b>${k}</b> ${String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))}</div>`).join('');
+      el.innerHTML = `<h5>Shape data: ${String(o.text || o.kind).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))}</h5>${rows || '<p class="muted">No data yet.</p>'}<form class="sdf"><input name="k" placeholder="name, e.g. owner" aria-label="Data name"><input name="v" placeholder="value" aria-label="Data value"><button type="submit">Add</button></form>`;
+      const f = el.querySelector('form'); f.addEventListener('submit', e => { e.preventDefault(); const k = f.elements.k.value, v = f.elements.v.value; this.setData(o.id, k, v); });
+    }
+    orphanNote() { const x = this.orphans(); return x.length ? 'Not connected: ' + x.join(', ') : ''; }
+    printNote() { if (!this.cfg.pub || !this.overflows) return ''; const x = this.overflows(); return x.length ? 'Text cut off when printed: ' + x.map(t => '“' + t.slice(0, 24) + '…”').join(', ') : ''; }
     startEdit(id, init) {
       const o = this.get(id), c = this.conns.find(x => x.id === id); if (!o && !c) return; const r = this.svg.getBoundingClientRect(), k = r.width / 600; let cx, cy;
       if (o) { cx = o.x + o.w / 2; cy = o.y + o.h / 2; } else { const a = this.get(c.from), b = this.get(c.to); cx = (a.x + a.w / 2 + b.x + b.w / 2) / 2; cy = (a.y + a.h / 2 + b.y + b.h / 2) / 2; }
       const i = document.createElement('input'); i.className = 'cv-in'; i.value = init !== undefined ? init : (o || c).text || ''; i.style.left = (cx * k - 60) + 'px'; i.style.top = (cy * k - 13) + 'px'; i.setAttribute('aria-label', 'Shape text');
-      this.box.appendChild(i); this.editing = { id, i }; i.focus();
+      this.box.appendChild(i); this.editing = { id, i }; i.focus(); setTimeout(() => { if (this.editing && this.editing.i === i) i.focus(); }, 0);
       i.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); this.finishEdit(); this.box.focus(); } if (e.key === 'Escape') { this.editing = null; i.remove(); this.box.focus(); } });
       i.addEventListener('blur', () => { if (this.editing && this.editing.i === i) this.finishEdit(); });
     }
@@ -96,7 +118,8 @@
       this.app.querySelectorAll('[data-k]').forEach(b => b.classList.toggle('on', this.tool === 'place:' + b.dataset.k));
       this.app.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', this.tool === b.dataset.tool));
       const mb = this.app.querySelector('[data-master]'); if (mb) mb.classList.toggle('on', this.mastering);
-      if (this.pg) this.pg.innerHTML = Array.from({ length: this.pages }, (_, i) => `<button data-p="${i + 1}" class="${!this.mastering && this.page === i + 1 ? 'on' : ''}">Page ${i + 1}</button>`).join('');
+      if (this.pg) this.pg.innerHTML = Array.from({ length: this.pages }, (_, i) => `<button data-p="${i + 1}" class="${!this.mastering && this.page === i + 1 ? 'on' : ''}">Page ${i + 1}</button>`).join('') + '<button data-addpage>+ Add page</button>';
+      this.renderMove(); this.renderData(); const on = this.orphanNote() || this.printNote(); this.app.querySelector('.rd').textContent = on || 'Ready';
       this.app.querySelector('.rd').textContent = this.tool.startsWith('place:') ? 'Click to place' : this.tool === 'connect' ? (this.pend ? 'Click the shape to connect to' : 'Connector tool: click a shape to start') : this.mastering ? 'Master page' : 'Ready';
     }
   }

@@ -60,7 +60,7 @@ function start(port, opts = {}) {
       if (p === '/rest/v1/rpc/ping') return send(res, 200, 1);
       if (p === '/rest/v1/rpc/save_progress' && m === 'POST') {
         const w = who(req); if (w.err || !w.u) return w.err === 'expired' ? jwtErr(res, 'expired') : send(res, 401, { code: '42501', message: 'permission denied for function save_progress' });
-        const ok = /^[a-z]{2,20}$/.test(b.p_tool) && /^[\w-]{1,40}$/.test(b.p_lesson) && ['why', 'guided', 'unguided'].includes(b.p_stage) && int(b.p_score, 0, 100) && int(b.p_seconds, 0, 86400) && int(b.p_steps, 0, 10000);
+        const ok = /^[a-z]{2,20}$/.test(b.p_tool) && /^[\w-]{1,40}$/.test(b.p_lesson) && ['why', 'guided', 'unguided', 'challenge'].includes(b.p_stage) && int(b.p_score, 0, 100) && int(b.p_seconds, 0, 86400) && int(b.p_steps, 0, 10000);
         if (!ok) return send(res, 400, { code: '23514', message: 'new row for relation "attempts" violates check constraint' });
         if (attempts.filter(a => a.user_id === w.u.id && a.t > Date.now() - 60000).length >= 30) return send(res, 400, { code: 'P0001', message: 'too many saves, slow down' });
         attempts.push({ id: attempts.length + 1, user_id: w.u.id, tool: b.p_tool, lesson: b.p_lesson, stage: b.p_stage, score: b.p_score, seconds: b.p_seconds, steps: b.p_steps, created: new Date().toISOString(), t: Date.now() });

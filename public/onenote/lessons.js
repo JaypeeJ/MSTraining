@@ -1,5 +1,5 @@
 (function () {
-// check(s): s.sections [{name,pages:[{title,html}]}], s.section(name), s.curPage(), s.tags() -> [{tag,text}] on the open page
+// check(s): s.sections [{name,pages:[{title,html,links?,shared?}]}], s.section(name), s.curPage(), s.tags(), s.cur [sectionIndex,pageIndex], s.linkPage / s.sharePage / s.renamePage / s.deletePage
 const NB = (extra = []) => [{ name: 'General', pages: [{ title: 'Welcome', html: '<p>Notes go here.</p>' }] }, ...extra];
 const pg = (title, text) => ({ title, html: `<p>${text}</p>` });
 const tagIs = (s, tag, texts) => JSON.stringify(s.tags().filter(t => t.tag === tag).map(t => t.text).sort()) === JSON.stringify([...texts].sort());
@@ -36,6 +36,39 @@ const ONENOTE_LESSONS = [
     guided: { task: 'Find the page that mentions <b>warranty</b> and open it.', steps: ['Click the search box and type warranty.', 'Look at the results and their sections.', 'Click the matching page.'], par: 2, setup: { sections: [{ name: 'Home', pages: [pg('Moving checklist', 'Book the van for Saturday'), pg('Garden', 'Plant tomatoes in May')] }, { name: 'Money', pages: [pg('Laptop purchase', 'Keep the receipt, the warranty runs two years'), pg('Budget', 'Rent and food each month')] }, { name: 'Travel', pages: [pg('Lisbon trip', 'Hotel near the river'), pg('Packing', 'Chargers and a hat')] }] }, check: s => (s.curPage() || {}).title === 'Laptop purchase' },
     unguided: { task: 'Find the page that mentions <b>passport</b> and open it.', hint: 'Search for the word, then click the result.', par: 2, setup: { sections: [{ name: 'Home', pages: [pg('Moving checklist', 'Book the van for Saturday'), pg('Garden', 'Plant tomatoes in May')] }, { name: 'Money', pages: [pg('Laptop purchase', 'Keep the receipt, the warranty runs two years'), pg('Budget', 'Rent and food each month')] }, { name: 'Travel', pages: [pg('Lisbon trip', 'Hotel near the river'), pg('Visa notes', 'Renew the passport before June')] }] }, check: s => (s.curPage() || {}).title === 'Visa notes' },
     real: 'In OneNote, press Ctrl+E and type a word. Use the dropdown to search all notebooks instead of only this section.',
+  },
+  {
+    id: 'links', group: 'Organize and connect', title: 'Link related pages', time: '6 min',
+    summary: 'Connect a page to the one it depends on, instead of copying it.',
+    why: `<p>When two pages belong together, <b>link</b> them rather than copying the information. A link points to the original, so when you update that page, nothing goes stale in the copy.</p>
+      <p>Use a link for a related page: the agenda for a meeting notes page, or the budget a plan refers to. Copy only the words you need to read in place, and link to the rest.</p>
+      <p>Link to a page by its section and title, so the reference still makes sense when someone else reads it.</p>`,
+    quiz: { q: 'You need the budget figures from another page in your plan. What is the best approach?', opts: ['Link the plan to the budget page', 'Copy the figures into the plan and forget them', 'Retype the figures each time you need them'], a: 0 },
+    guided: { task: 'On the <b>Plan</b> page in the <b>Projects</b> section, link to the <b>Budget</b> page in the <b>Finance</b> section.', steps: ['Open the Plan page.', 'Click Link Page and choose Finance › Budget.', 'Click Insert link.'], par: 2, setup: { sections: [{ name: 'Projects', pages: [{ title: 'Plan', html: '<p>Launch in March.</p>' }] }, { name: 'Finance', pages: [{ title: 'Budget', html: '<p>Total 40,000.</p>' }] }], cur: [0, 0] }, check: s => { const p = s.sections[0].pages[0]; return (p.links || []).includes('1,0') && !s.sections[0].pages.some(x => x.title === 'Budget'); }, warn: s => s.sections.some((sec, i) => sec.pages.some((p, j) => (p.html || '').includes('40,000') && i === 0)) ? 'Copying the figures means they go out of date when the budget changes. Link to the page instead.' : '' },
+    unguided: { task: 'The <b>Meeting notes</b> page in <b>Team</b> should link to the <b>Agenda</b> page in the <b>Planning</b> section.', hint: 'Open Meeting notes, then Link Page and choose Planning › Agenda.', par: 2, setup: { sections: [{ name: 'Team', pages: [{ title: 'Meeting notes', html: '<p>Decisions from today.</p>' }] }, { name: 'Planning', pages: [{ title: 'Agenda', html: '<p>Budget, hiring, dates.</p>' }] }], cur: [0, 0] }, check: s => (s.sections[0].pages[0].links || []).includes('1,0') && s.sections[1].pages.length === 1 },
+    real: 'In OneNote, select text and press Ctrl+K to insert a link, or right-click a page to copy its link and paste it elsewhere.',
+  },
+  {
+    id: 'sharing', group: 'Organize and connect', title: 'Share a page with the right people', time: '6 min',
+    summary: 'Share one page, with the people who need it, not the whole notebook.',
+    why: `<p>Sharing a <b>page</b> gives people access to that page only. Sharing a whole <b>notebook</b> gives them everything in it, including pages you meant to keep private.</p>
+      <p>Share with named people, so you know who can see the page. Share the smallest thing that does the job: one page for a single decision, a section for a team project, a notebook only when everything in it is for them.</p>
+      <p>Check the sharing list again later. People change roles, and a page shared years ago can still be open to someone who no longer needs it.</p>`,
+    quiz: { q: 'You need to share notes from one meeting with a colleague. What should you share?', opts: ['That one page, with the colleague', 'The whole notebook, to be safe', 'A public link anyone can open'], a: 0 },
+    guided: { task: 'Share the <b>Decisions</b> page with <b>ana@contoso.com</b>. Do not share anything else.', steps: ['Open the Decisions page.', 'Click Share.', 'Type ana@contoso.com and click Share.'], par: 2, setup: { sections: [{ name: 'Team', pages: [{ title: 'Decisions', html: '<p>We will launch in March.</p>' }, { title: 'Private notes', html: '<p>Personal.</p>' }] }], cur: [0, 0] }, check: s => { const sec = s.sections[0].pages; return (sec[0].shared || []).includes('ana@contoso.com') && !(sec[1].shared || []).length; } },
+    unguided: { task: 'Share the <b>Launch plan</b> page with <b>ben@contoso.com</b>. Leave the other pages unshared.', hint: 'Open Launch plan, then Share, then the email address.', par: 2, setup: { sections: [{ name: 'Projects', pages: [{ title: 'Ideas', html: '<p>Brainstorm.</p>' }, { title: 'Launch plan', html: '<p>Steps for launch.</p>' }] }], cur: [0, 0] }, check: s => { const p = s.sections[0].pages; return (p[1].shared || []).includes('ben@contoso.com') && !(p[0].shared || []).length; }, warn: s => s.sections[0].pages.some(p => (p.shared || []).length && p.title !== 'Launch plan' && p.title !== 'Decisions') ? 'You shared a page that was not asked for. Share only the page the task names.' : '' },
+    real: 'In OneNote for Microsoft 365, use Share on the Home tab. Desktop OneNote can also copy a link to a single page from the page menu.',
+  },
+  {
+    id: 'pages', group: 'Organize and connect', title: 'Rename and clean up pages', time: '5 min',
+    summary: 'Clear names make notes findable; delete only what you are sure of.',
+    why: `<p>A page called "Untitled page" is invisible in a search and useless in a list. Give pages <b>clear titles</b> as soon as you create them, using the subject and the date when it helps.</p>
+      <p>Rename with the page menu (right-click the page in the list). Delete only pages you are certain you do not need. Deleted pages can be recovered from the Recycle bin for a limited time, but do not rely on it.</p>
+      <p>A section must keep at least one page, so OneNote will not let you delete the last one.</p>`,
+    quiz: { q: 'Your list shows six "Untitled page" entries. What is the best first step?', opts: ['Rename each one with its subject and date', 'Delete them all', 'Leave them, search will find them'], a: 0 },
+    guided: { task: 'Rename the page <b>Untitled page</b> in the <b>Notes</b> section to <b>Client call 12 Nov</b>.', steps: ['Right-click the page in the list.', 'Change its title and click Rename.'], par: 2, setup: { sections: [{ name: 'Notes', pages: [{ title: 'Untitled page', html: '<p>Client wants a quote by Friday.</p>' }, { title: 'Ideas', html: '<p>Brainstorm.</p>' }] }], cur: [0, 0] }, check: s => s.sections[0].pages[0].title === 'Client call 12 Nov' && s.sections[0].pages.length === 2 },
+    unguided: { task: 'Delete the <b>Old draft</b> page in the <b>Archive</b> section. Keep the <b>Final</b> page.', hint: 'Right-click Old draft, then Delete page.', par: 2, setup: { sections: [{ name: 'Archive', pages: [{ title: 'Old draft', html: '<p>Superseded.</p>' }, { title: 'Final', html: '<p>Approved version.</p>' }] }], cur: [0, 0] }, check: s => s.sections[0].pages.length === 1 && s.sections[0].pages[0].title === 'Final', warn: s => s.sections[0].pages.length === 0 ? 'Oops, that removed everything. A section needs at least one page.' : '' },
+    real: 'In OneNote, right-click a page tab to rename, move or delete it. Deleted pages go to the Notebook Recycle Bin, and you can restore them from there.',
   },
 ];
 if (typeof module !== 'undefined') module.exports = ONENOTE_LESSONS; else (window.CATALOG = window.CATALOG || {}).onenote = { name: 'OneNote', lessons: ONENOTE_LESSONS };

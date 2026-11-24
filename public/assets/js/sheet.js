@@ -6,6 +6,12 @@
   const E = s => String(s).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
   const isNum = x => typeof x === 'number';
   const TABS = ['File', 'Home', 'Insert', 'Page Layout', 'Formulas', 'Data', 'Review', 'View'], LIVE = ['Home', 'Insert', 'Data'];
+  const TAB_KEYS = { File: 'xl.tab.file', Home: 'xl.tab.home', Insert: 'xl.tab.insert', 'Page Layout': 'xl.tab.layout', Formulas: 'xl.tab.formulas', Data: 'xl.tab.data', Review: 'xl.tab.review', View: 'xl.tab.view' };
+  // Ribbon labels in English; each visible label is swapped for its translation when the ribbon is drawn.
+  const FN_NAMES = () => (typeof FormulaNames !== 'undefined' ? FormulaNames : (typeof require === 'function' && typeof module !== 'undefined' ? (() => { try { return require('./formula-names.js'); } catch { return null; } })() : null));
+  const RIBBON_WORDS = { 'Paste': 'xl.paste', 'Copy': 'xl.copy', 'Undo': 'xl.undo', 'Redo': 'xl.redo', 'AutoSum': 'xl.autosum', 'Cancel': 'xl.cancel', 'Fill Down': 'xl.fillDown', 'Sort A to Z': 'xl.sortAZ', 'Sort Z to A': 'xl.sortZA', 'Filter': 'xl.filter', 'Conditional Formatting': 'xl.condFormat', 'Column Chart': 'xl.colChart', 'Line Chart': 'xl.lineChart', 'PivotTable': 'xl.pivot' };
+  const localise = html => (window.I18N ? html.replace(/>([^<>]+)</g, (m, w) => (RIBBON_WORDS[w] ? '>' + I18N.t(RIBBON_WORDS[w]) + '<' : m)) : html);
+  const tabName = t => (window.I18N ? I18N.t(TAB_KEYS[t] || t) : t);
   const RIB = {
     Home: '<div class="grp"><button data-act="paste" title="Paste (Ctrl+V)"><i>📋</i>Paste</button><div class="col"><button data-act="copy" title="Copy (Ctrl+C)">Copy</button><button data-act="undo" title="Undo (Ctrl+Z)">Undo</button></div></div><div class="grp"><button data-act="bold" title="Bold (Ctrl+B)"><b>B</b></button><button data-act="cur" title="Accounting Number Format">$</button><button data-act="pct" title="Percent Style">%</button></div><div class="grp"><button data-act="cf" title="Conditional Formatting"><i>▦</i>Conditional Formatting</button></div><div class="grp"><button data-act="sum" title="AutoSum (Alt+=)"><i>Σ</i>AutoSum</button><button data-act="fill" title="Fill Down (Ctrl+D)">Fill Down</button></div>',
     Insert: '<div class="grp"><button data-act="pivot"><i>▤</i>PivotTable</button></div><div class="grp"><button data-act="col"><i>📊</i>Column Chart</button><button data-act="line"><i>📈</i>Line Chart</button></div>',
@@ -41,7 +47,7 @@
       }
       if (this.busy.has(ref)) return '#CIRC!';
       this.busy.add(ref);
-      try { return this.calc(raw.slice(1)); } catch { return '#ERR!'; } finally { this.busy.delete(ref); }
+      try { return this.calc(FN_NAMES() ? FN_NAMES().toInternal(raw.slice(1)) : raw.slice(1)); } catch { return '#ERR!'; } finally { this.busy.delete(ref); }
     }
     // Formula parser: compiles to closures (so IF only evaluates the branch it needs). No eval.
     calc(f) {
@@ -244,11 +250,11 @@
     // ----- DOM
     build() {
       this.root.innerHTML = `<div class="xl">
-        <div class="xl-title"><b>Book1 - Excel</b></div><div class="xl-tabs"></div><div class="xl-ribbon"></div>
+        <div class="xl-title"><b>${I18N.t('xl.windowTitle')}</b></div><div class="xl-tabs"></div><div class="xl-ribbon"></div>
         <div class="xl-fbar"><input class="nm" readonly aria-label="Name Box"><span class="fx">fx</span><input class="fm" aria-label="Formula bar" spellcheck="false"></div>
         <div class="xl-wrap" tabindex="0" aria-label="Worksheet grid"><table class="xl-grid"></table></div>
         <div class="xl-chart" hidden></div><div class="xl-pivot" hidden></div>
-        <div class="xl-status"><span class="rd">Ready</span><span class="st"></span></div><div class="app-dlg" hidden></div></div>`;
+        <div class="xl-status"><span class="rd">${I18N.t('xl.ready')}</span><span class="st"></span></div><div class="app-dlg" hidden></div></div>`;
       const $ = s => this.root.querySelector(s); this.app = $('.xl');
       this.grid = $('.xl-grid'); this.wrap = $('.xl-wrap'); this.nm = $('.nm'); this.fm = $('.fm'); this.rd = $('.rd'); this.st = $('.st'); this.dlgEl = $('.app-dlg'); this.chartEl = $('.xl-chart'); this.pivotEl = $('.xl-pivot');
       this.renderRibbon();
@@ -278,17 +284,17 @@
       this.pivotEl.addEventListener('change', e => { const k = e.target.dataset.pk; if (k && this.pivot) this.setPivot(k, e.target.value); });
     }
     renderRibbon() {
-      this.root.querySelector('.xl-tabs').innerHTML = TABS.map(t => `<button class="${t === this.tab ? 'on' : ''}" data-tab="${t}">${t}</button>`).join('');
-      this.root.querySelector('.xl-ribbon').innerHTML = RIB[this.tab];
+      this.root.querySelector('.xl-tabs').innerHTML = TABS.map(t => `<button class="${t === this.tab ? 'on' : ''}" data-tab="${t}">${tabName(t)}</button>`).join('');
+      this.root.querySelector('.xl-ribbon').innerHTML = localise(RIB[this.tab]);
     }
     focus() { this.wrap.focus(); }
     flash(msg) { if (!this.rd) return; this.rd.textContent = msg; clearTimeout(this._t); this._t = setTimeout(() => (this.rd.textContent = this.editing ? 'Edit' : 'Ready'), 1800); }
     openDlg(html) { this.dlgEl.innerHTML = `<div class="box" role="dialog">${html}</div>`; this.dlgEl.hidden = false; const f = this.dlgEl.querySelector('input,select'); if (f) f.focus(); }
     closeDlg() { if (this.dlgEl) { this.dlgEl.hidden = true; this.dlgEl.innerHTML = ''; } }
-    openCF() { this.steps++; this.openDlg('<h4>Highlight cells</h4><label>Format cells that are<select name="op"><option value="&gt;">greater than</option><option value="&lt;">less than</option><option value="=">equal to</option></select></label><label>Value<input name="val" inputmode="decimal"></label><div><button class="primary" data-do="cf">OK</button> <button data-close>Cancel</button></div>'); }
+    openCF() { this.steps++; this.openDlg(`<h4>${I18N.t('xl.dlg.highlight')}</h4><label>${I18N.t('xl.dlg.formatThat')}<select name="op"><option value="&gt;">${I18N.t('xl.dlg.gt')}</option><option value="&lt;">${I18N.t('xl.dlg.lt')}</option><option value="=">${I18N.t('xl.dlg.eq')}</option></select></label><label>${I18N.t('xl.dlg.value')}<input name="val" inputmode="decimal"></label><div><button class="primary" data-do="cf">${I18N.t('xl.dlg.ok')}</button> <button data-close>${I18N.t('xl.cancel')}</button></div>`); }
     openFilter(col) {
       if (!this.fr) return; this.steps++; this._fcol = col; const vals = this.colValues(col), allowed = this.filters[col];
-      this.openDlg(`<h4>Filter: ${E(this.show(refOf(col, this.fr.r1)))}</h4>${vals.map(v => `<label class="chk"><input type="checkbox" value="${E(v)}" ${!allowed || allowed.has(v) ? 'checked' : ''}> ${E(v) || '(Blanks)'}</label>`).join('')}<div><button class="primary" data-do="flt">OK</button> <button data-close>Cancel</button></div>`);
+      this.openDlg(`<h4>${I18N.t('xl.dlg.filter')}: ${E(this.show(refOf(col, this.fr.r1)))}</h4>${vals.map(v => `<label class="chk"><input type="checkbox" value="${E(v)}" ${!allowed || allowed.has(v) ? 'checked' : ''}> ${E(v) || I18N.t('xl.dlg.blanks')}</label>`).join('')}<div><button class="primary" data-do="flt">${I18N.t('xl.dlg.ok')}</button> <button data-close>${I18N.t('xl.cancel')}</button></div>`);
     }
     dlgClick(e) {
       if (e.target.closest('[data-close]')) return this.closeDlg(); const b = e.target.closest('[data-do]'); if (!b) return;
@@ -358,8 +364,8 @@
     drawPivot() {
       const p = this.pivot, f = this.pivotFields(), opt = (cur, list) => `<option value=""></option>` + list.map(x => `<option ${x === cur ? 'selected' : ''}>${E(x)}</option>`).join('');
       const rows = this.pivotRows();
-      this.pivotEl.innerHTML = `<div class="pv-f"><h5>PivotTable Fields</h5><label>Rows<select data-pk="rows">${opt(p.rows, f)}</select></label><label>Values<select data-pk="values">${opt(p.values, f)}</select></label><label>Summarize by<select data-pk="agg">${['sum', 'count', 'average'].map(a => `<option value="${a}" ${p.agg === a ? 'selected' : ''}>${a[0].toUpperCase() + a.slice(1)}</option>`).join('')}</select></label></div>
-        <div class="pv-t">${rows.length ? `<table><tr><th>Row Labels</th><th>${p.agg[0].toUpperCase() + p.agg.slice(1)} of ${E(p.values)}</th></tr>${rows.map(r => `<tr class="${r[0] === 'Grand Total' ? 'gt' : ''}"><td>${E(r[0])}</td><td>${r[1]}</td></tr>`).join('')}</table>` : '<p class="muted">Choose fields to build the report.</p>'}</div>`;
+      this.pivotEl.innerHTML = `<div class="pv-f"><h5>${I18N.t('xl.pv.fields')}</h5><label>${I18N.t('xl.pv.rows')}<select data-pk="rows">${opt(p.rows, f)}</select></label><label>${I18N.t('xl.pv.values')}<select data-pk="values">${opt(p.values, f)}</select></label><label>Summarize by<select data-pk="agg">${['sum', 'count', 'average'].map(a => `<option value="${a}" ${p.agg === a ? 'selected' : ''}>${a[0].toUpperCase() + a.slice(1)}</option>`).join('')}</select></label></div>
+        <div class="pv-t">${rows.length ? `<table><tr><th>${I18N.t('xl.pv.rowLabels')}</th><th>${p.agg[0].toUpperCase() + p.agg.slice(1)} of ${E(p.values)}</th></tr>${rows.map(r => `<tr class="${r[0] === 'Grand Total' ? 'gt' : ''}"><td>${E(r[0])}</td><td>${r[1]}</td></tr>`).join('')}</table>` : '<p class="muted">Choose fields to build the report.</p>'}</div>`;
     }
     render() {
       if (!this.root) return;
@@ -380,7 +386,7 @@
           else td.textContent = this.show(ref);
         }
       }
-      this.nm.value = this.selText(); this.fm.value = this.r(act); this.rd.textContent = 'Ready';
+      this.nm.value = this.selText(); this.fm.value = this.r(act); this.rd.textContent = I18N.t('xl.ready');
       const n = []; this.each(ref => { const v = this.v(ref); if (isNum(v)) n.push(v); });
       const sum = n.reduce((x, y) => x + y, 0);
       this.st.textContent = this.filterOn && this.fr ? `${this.fr.r2 - this.fr.r1 - hid.size} of ${this.fr.r2 - this.fr.r1} records found` : n.length > 1 ? `Average: ${+(sum / n.length).toPrecision(8)}   Count: ${n.length}   Sum: ${+sum.toPrecision(10)}` : '';

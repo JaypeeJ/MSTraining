@@ -1,6 +1,6 @@
 # Workbench: Microsoft tools training site. Handoff document
 
-Last verified state: **all 19 tools are built (70 lessons)**. All automated tests pass (`npm test`) and all eight browser suites in `tests/browser/` pass with no console errors. The app can run in two modes: **local** (built-in Node server and SQLite) or **cloud** (Vercel static hosting plus Supabase login and database, see 5.1 and `SETUP-SUPABASE.md`). Cloud mode is tested only against a simulated Supabase.
+Last verified state: **all 19 tools are built (84 lessons)**. All automated tests pass (`npm test`) and all thirteen browser suites in `tests/browser/` pass with no console errors. The app can run in two modes: **local** (built-in Node server and SQLite) or **cloud** (Vercel static hosting plus Supabase login and database, see 5.1 and `SETUP-SUPABASE.md`). Cloud mode is tested only against a simulated Supabase.
 
 ---
 
@@ -22,13 +22,15 @@ Excel, Word, PowerPoint, Outlook, Teams, OneNote, OneDrive, SharePoint, Access, 
 
 ## 2. Expected end result
 
-A website where a learner registers, logs in, and sees a dashboard of tools with progress. Each tool has a lesson list. Each lesson has three stages:
+A website where a learner registers, logs in, and sees a dashboard of tools with progress. Each tool has a lesson list. Each lesson has three required stages and one optional one:
 
 1. **Why it works:** short explanation of the logic, plus one multiple-choice question.
 2. **Guided practice:** a task in a simulator that looks and behaves like the real app, with the steps shown.
 3. **On your own:** a similar task with different data and no steps (a hint costs points).
 
-Every completed stage is scored and saved to the database. Each lesson also has a "now try it in the real app" note. After all 19 tools exist, the owner wants to deepen them: harder lessons, timed challenges, more simulator features.
+4. **Speed run (optional):** the same task as "On your own" against the clock, scored on time and steps, so the skill becomes automatic.
+
+Every completed stage is scored and saved to the database. The dashboard shows overall progress, a "Continue" card, and a "Worth another try" list of any guided, on-your-own or speed-run score below 80. Each lesson also has a "now try it in the real app" note. After all 19 tools exist, the owner wants to deepen them: harder lessons, timed challenges, more simulator features.
 
 ## 3. Status at a glance
 
@@ -37,9 +39,9 @@ All 19 requested tools are live on the dashboard (nothing is "coming soon").
 | Tool | Lessons | Engine file |
 |---|---|---|
 | Excel | 14 | `sheet.js` |
-| Word | 4 | `word.js` |
-| PowerPoint | 4 | `slides.js` |
-| Outlook | 3 | `outlook.js` |
+| Word | 9 | `word.js` |
+| PowerPoint | 9 | `slides.js` |
+| Outlook | 7 | `outlook.js` |
 | Teams | 3 | `teams.js` |
 | OneNote | 3 | `onenote.js` |
 | OneDrive | 3 | `files.js` (OneDriveSim) |
@@ -56,13 +58,13 @@ All 19 requested tools are live on the dashboard (nothing is "coming soon").
 | Power Apps | 3 | `powerapps.js` |
 | Copilot | 3 | `copilot.js` |
 
-Total: 70 lessons. Excel is the only tool that has been deepened beyond three lessons; every other tool is a first pass and is the natural place to add harder content (section 13).
+Total: 84 lessons. Excel (14 lessons), Word (9), PowerPoint (9) and Outlook (7) have been deepened. The other 15 tools have 3 lessons each and are the next place to add content (see `improvement-plan.md`).
 ## 4. How to run, test, and deploy
 
 - **Requires Node 22.5 or newer.** There are no npm dependencies; the server uses only Node built-ins (`http`, `crypto`, `fs`, and `node:sqlite`).
 - Run: `npm start`, then open http://localhost:3000.
 - Tests: `npm test` runs `server/test.js` (server API plus every lesson solution headlessly). It takes about 3 seconds.
-- Browser tests (need Python 3 with Playwright and Chromium installed): run from the project root, for example `python3 tests/browser/phase4_tools.py`. Each script starts its own server on a private port with a temp database and prints a line per lesson plus `real errors: none`. Files: `excel_basics.py`, `word_powerpoint.py`, `phase3_tools.py`, `excel_deeper.py`, `phase4_tools.py`, `phase5a_tools.py` (Forms, Power Automate, Planner, Loop), `phase5b_tools.py` (Power BI, Power Apps, Copilot), and `cloud_mode.py` (the Supabase flows against `tests/mock-supabase.js`: sign-up, confirmation link, saving and best score, data isolation between users, token refresh, forgot and reset password, account deletion). Run all of them after any change to shared code (`lesson.js`, `style.css`, `ui.js`, `base.js`, `app.js`, `dashboard.js`).
+- Browser tests (need Python 3 with Playwright and Chromium installed): run from the project root, for example `python3 tests/browser/phase4_tools.py`. Each script starts its own server on a private port with a temp database and prints a line per lesson plus `real errors: none`. Files: `excel_basics.py`, `word_powerpoint.py`, `phase3_tools.py`, `excel_deeper.py`, `phase4_tools.py`, `phase5a_tools.py` (Forms, Power Automate, Planner, Loop), `phase5b_tools.py` (Power BI, Power Apps, Copilot), `deeper_word.py`, `deeper_ppt.py` and `deeper_outlook.py` (the new Word, PowerPoint and Outlook lessons), `appearance.py` (themes, skip link, dashboard layout, lesson aids, colour contrast in both themes, phone-width overflow), `improvements.py` (landing page, shuffled quiz, dashboard continue and review, scores on lists, speed run), and `cloud_mode.py` (the Supabase flows against `tests/mock-supabase.js`: sign-up, confirmation link, saving and best score, data isolation between users, token refresh, forgot and reset password, account deletion). Run all of them after any change to shared code (`lesson.js`, `style.css`, `ui.js`, `base.js`, `app.js`, `dashboard.js`).
 - **Deploy:** needs a Node host with a **persistent disk** (the database is a file). Environment variables: `NODE_ENV=production` (Secure cookies, HSTS), `TRUST_PROXY=1` behind a proxy, `DATA_DIR=/data` (disk mount), `PORT`. A `Dockerfile` is included. Details are in `README.md`. Back up `training.db`.
 
 - **Cloud deployment (Vercel + Supabase):** follow `SETUP-SUPABASE.md`. Summary: run `supabase/schema.sql` in Supabase, put the Project URL and anon key in `public/assets/js/config.js`, deploy `public/` and `api/keepalive.js` on Vercel with `vercel.json`. No persistent disk is needed in this mode.
@@ -79,7 +81,7 @@ Single file, zero dependencies.
   - `POST /api/register`, `POST /api/login`, `POST /api/logout`
   - `GET /api/me`
   - `GET /api/progress` returns `{progress:[...], attempts:[last 20]}`
-  - `POST /api/progress` with `{tool, lesson, stage, score, seconds, steps}`; validated (tool `^[a-z]{2,20}$`, lesson `^[\w-]{1,40}$`, stage one of `why|guided|unguided`, integers in range).
+  - `POST /api/progress` with `{tool, lesson, stage, score, seconds, steps}`; validated (tool `^[a-z]{2,20}$`, lesson `^[\w-]{1,40}$`, stage one of `why|guided|unguided|challenge`, integers in range).
 - **Security in place:** HttpOnly + SameSite=Lax cookie (Secure in production), POST requires `application/json`, 20 KB body limit, rate limits (register 10 per 15 min per IP; login 15 per IP and 10 per email per 15 min), generic login error, path-traversal-safe static serving, and these headers: CSP `default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'`, nosniff, X-Frame-Options DENY, Referrer-Policy, HSTS in production. Users can only read and write their own progress (queries are keyed on the session user).
 - **Static files:** everything in `public/` is served; a directory serves its `index.html`.
 - **Local mode does not have:** email verification, password reset, an admin view, CSRF tokens (SameSite plus JSON-only is the current defence). It does have account deletion (`POST /api/delete-account`). Cloud mode provides verification, reset and deletion through Supabase. **Scores are calculated in the browser**, so they are not tamper-proof (fine for learning, not for certification).
@@ -107,8 +109,8 @@ Single file, zero dependencies.
 ### 6.2 Shared scripts (`public/assets/js/`)
 
 - `app.js`: the single `api()` helper (local server or Supabase, see 5.1), `requireLogin()`, and the handler for the register, login, forgot and reset forms. `config.js` holds the cloud settings. `account.js` runs the account page.
-- `dashboard.js`: draws the tool cards and recent activity. The array `order` lists which tools are live; the `later` array lists "coming soon" tools.
-- `path.js`: draws a tool's lesson list, grouped by each lesson's `group` field.
+- `dashboard.js`: overall progress, the Continue card (next unfinished stage after the last attempt, else the first unfinished lesson), tool cards, the "Worth another try" list (best score under 80, excluding the Why stage) and recent activity. The array `order` lists which tools are live; the `later` array lists "coming soon" tools.
+- `path.js`: draws a tool's lesson list, grouped by each lesson's `group` field, with the best score for each stage.
 - `lesson.js`: the generic lesson runner (below).
 - `ui.js` (`AppUI.shell`): the shared app frame (title bar, tabs, ribbon, body, status bar, modal dialog) used by every simulator except Excel, Word, and PowerPoint, which build their own frames.
 - `base.js` (`SimBase`): small base class used by the Phase 4+ engines (`op()` counts a step then renders and calls `onChange`; `flash()`; `focus()`).
@@ -128,9 +130,10 @@ else (window.CATALOG = window.CATALOG || {}).<tool> = { name: 'Display Name', le
 
 `lesson.html` has `<body data-tool="outlook" data-sim="OutlookSim">`. The runner looks up `CATALOG[tool]`, finds the lesson by `?id`, and renders three stage tabs.
 
-- **Why stage:** renders `why` (trusted HTML) and the quiz; a correct answer saves a `why` score of 100.
+- **Why stage:** renders `why` (trusted HTML) and the quiz. Answer options are **shuffled on every load** (the data keeps the correct answer at index `a`; the radio values carry the original index). A correct answer saves a `why` score of 100.
 - **Practice stages:** creates `new window[data-sim](el, {onChange})`, calls `sim.load(setup, target)` and `sim.focus()`. On every `onChange(sim)` it runs `g.warn(sim)` (shows a message if the learner took a wrong approach) and `g.check(sim)`; when `check` returns true the stage is finished.
-- **Scoring:** `score = max(30, 100 - 10 * max(0, steps - par) - (hint used ? 20 : 0))`. The result panel shows steps vs `par`, seconds, and shortcuts used (`sim.keys`). After the unguided stage it shows the lesson's `real` note ("try it in the real app").
+- **Speed run (`#challenge`):** re-runs the lesson's **unguided** task and setup, behind a "Start the speed run" cover so the clock does not start while reading. Target time is `lesson.speed` if set, otherwise `par * 12 + 20` seconds. Score = `max(30, min(100, 100 - 10 * extra steps - 2 * seconds over target))`; no hint. Saved as stage `challenge`. Speed runs do **not** count toward the completion percentages (those use the three required stages only).
+- **Scoring (other stages):** `score = max(30, 100 - 10 * max(0, steps - par) - (hint used ? 20 : 0))`. The result panel shows steps vs `par`, seconds, and shortcuts used (`sim.keys`). After the unguided stage it shows the lesson's `real` note ("try it in the real app").
 - Results are saved with `POST /api/progress`; the stage tab gets a tick.
 
 ### 6.5 Lesson schema
@@ -163,14 +166,23 @@ Rules every lesson follows:
 - Keyboard shortcuts increment `sim.keys`; they also count as steps through the action they trigger.
 - Always check headless step counts in `server/test.js` when you set `par`.
 
+### 6.6 Appearance and learning aids
+
+- **Theme (`theme.js`, `style.css` "Theme v2"):** colour tokens (`--paper`, `--ink`, `--card`, `--green`, ...) with a light and a dark set. Follows the device setting until the visitor uses the toggle in the header, then remembers it in `localStorage` (`wb.theme`). The simulators stay light on purpose (they imitate the real apps). A test checks text contrast is at least 4.5:1 in both themes for the main pages.
+- **Skip link and landmarks:** every page has a "Skip to main content" link and `<main id="content">` (the lesson container uses `#main`, so the skip target has a different id).
+- **Dashboard (`dashboard.js`):** five categories (Create and present; Data and analysis; Communicate and plan; Store and share; Automate, build and AI), each tool a card with a two-letter monogram in the category colour (no Microsoft logos or colours), a progress bar and "n of m lessons". Progress ring, Continue card, "Worth another try" list and recent activity as before.
+- **Learning aids (`lesson-extras.js`):** for every lesson, a goal, a key idea and two common mistakes, keyed `tool/lesson-id`. `lesson.js` shows them beside the explanation on the Why stage and repeats the key idea ("Remember") after practice. The text is escaped before display; `server/test.js` fails if any lesson lacks aids or an aid is missing a lesson. **When you add a lesson, add its entry here.**
+- **Lesson header:** chips for tool, group and time, and the four stages as pills.
+- **Landing page:** trust row (free, no ads), the four stages explained, screenshots, the 19 tools grouped by category, and the Microsoft trademark disclaimer.
+
 ## 7. Simulator engines
 
 Each engine is a class with `constructor(root, {onChange})`, `load(setup, target)`, `focus()`, `steps`, `keys`, plus **model methods that work without a DOM** (`new Sim(null)`), so `server/test.js` can replay lesson solutions in Node. UI code is only in `build()`/`render()`.
 
 - **Excel (`sheet.js`)**: 10 columns by 20+ rows (`setup._rows` for a longer sheet, `setup._nav: true` to count navigation). Formula parser compiles to closures (no `eval`; lazy IF). Supports `+ - * / &`, comparisons, strings, TRUE/FALSE, ranges, and `SUM AVERAGE MIN MAX COUNT IF AND OR NOT ROUND SUMIF COUNTIF VLOOKUP XLOOKUP` (VLOOKUP approximate mode uses a real binary search, so unsorted lists give wrong answers like Excel). Relative and absolute references with fill-down and paste shifting, F4 cycling, AutoSum, undo (snapshots cells, chart, pivot, rules), bold/currency/percent, Ctrl+Arrow/Shift/Home/End/A navigation, sort, filter (dialog), conditional formatting rules, column and line charts (SVG), a PivotTable (rows, values, sum/count/average), Home/Insert/Data ribbon tabs. Errors: `#ERR! #DIV/0! #VALUE! #CIRC! #N/A #REF!`.
-- **Word (`word.js`)**: a real `contenteditable` page using `execCommand` (bold/italic/underline, Heading 1/2/Normal via `formatBlock`, bullets, numbering, alignment, undo) plus a Find and Replace dialog (Ctrl+H). Check helpers: `has(sel,text)`, `q(sel)`, `text()`, `count_of(str)`.
-- **PowerPoint (`slides.js`)**: model of slides, layouts, a master title colour with per-slide overrides, themes; thumbnail pane with drag reorder, Ctrl+Up/Down, Ctrl+D, Ctrl+M, Delete; Slide Master view.
-- **Outlook (`outlook.js`)**: folders, compose with To/Cc/Bcc, Reply and Reply All (correct recipient logic), search operators (`from:`, `subject:`, `hasattachments:`), flag, archive, delete; shortcuts Ctrl+Shift+M, Ctrl+R, Ctrl+Shift+R, Ctrl+Enter, Delete.
+- **Word (`word.js`)**: a real `contenteditable` page with Home, Insert, References and Review tabs. Home: bold/italic/underline, bullets and numbering, alignment (Left/Center/Right/Justify, Ctrl+E), Heading 1/2/Normal styles, Find and Replace (Ctrl+H). Insert: tables (dialog, Tab moves between cells and adds a row at the end), header, footer and a page-number field. References: table of contents built from headings and "Update Table". Review: comments anchored to selected text with Resolve and Delete. Check helpers: `has`, `q`, `text`, `count_of`, `align`, `tableData`, `hf`, `headings`, `tocEntries`, `comments`, `words`.
+- **PowerPoint (`slides.js`)**: model of slides with five layouts (title, content, two content, section header, blank), a master title colour with per-slide overrides, themes, per-slide transitions with Apply To All, animations (effect plus "one by one"), speaker notes, sections, and a slide-show overlay that reveals bullets one by one. Thumbnail pane with drag reorder, Ctrl+Up/Down, Ctrl+D, Ctrl+M, Delete, F5 and Shift+F5. Tabs live: Home, Design, Transitions, Animations, Slide Show, View.
+- **Outlook (`outlook.js`)**: folders (built-in plus custom), compose with To/Cc/Bcc and attachments (a reminder if the text says "attached" but no file is), Reply and Reply All, search operators, flag, archive, delete, rules (from or subject condition; move, flag or delete; run now on the inbox), Send/Receive that delivers waiting mail through the rules, and a calendar week view with New Meeting and a Scheduling Assistant that shows each person's busy times and conflicts. Shortcuts: Ctrl+Shift+M, Ctrl+R, Ctrl+Shift+R, Ctrl+Enter, Delete.
 - **Teams (`teams.js`)**: channels, posts, threaded replies, and an @mention picker (only a picked mention counts; hand-typed `@name` does not).
 - **OneNote (`onenote.js`)**: sections and pages, To Do / Important / Question tags (DOM-based, stored as `data-tag`), search across all pages.
 - **Files (`files.js`)**: one file-manager model with two skins. Folders, upload, move (drag or dialog), share (person plus view/edit role, with "Everyone" and "Anyone with the link" as traps), delete and Recycle bin, version history and restore. SharePoint adds a Status column.
@@ -187,9 +199,9 @@ Each engine is a class with `constructor(root, {onChange})`, `load(setup, target
 ## 8. Lesson inventory (what the learner gets today)
 
 - **Excel (14):** Foundations (enter data, formulas and references, SUM/AutoSum, relative references and fill down, absolute references, formatting); Speed (keyboard navigation); Logic and lookup (IF, SUMIF/COUNTIF, VLOOKUP/XLOOKUP); Organise and highlight (sort and filter, conditional formatting); Summarise and present (charts, PivotTables).
-- **Word (4):** select then format, styles and headings, lists, find and replace.
-- **PowerPoint (4):** new slides and placeholders, reorder, duplicate and delete, Slide Master.
-- **Outlook (3):** compose (To/Cc/Bcc), Reply vs Reply All, search and flag.
+- **Word (9):** select then format, styles and headings, lists, find and replace; alignment, tables, headers and footers and page numbers, table of contents from headings, comments (add, resolve).
+- **PowerPoint (9):** new slides and placeholders, reorder, duplicate and delete, Slide Master; layouts (Two Content, Section Header), transitions with Apply To All, animations (one by one), speaker notes and the slide show (F5 / Shift+F5), sections.
+- **Outlook (7):** compose (To/Cc/Bcc), Reply vs Reply All, search and flag; attachments (with the forgot-the-file reminder), inbox triage, rules with folders and Send/Receive, calendar scheduling with a Scheduling Assistant.
 - **Teams (3):** right channel, @mentions, thread replies.
 - **OneNote (3):** sections and pages, tags, search.
 - **OneDrive (3):** folders and moving, sharing with least access, recovering files and versions.
@@ -223,8 +235,9 @@ The final seven tools (Forms, Power Automate, Planner, Loop, Power BI, Power App
 
 - Review all lesson text and shortcuts against the real apps (section 10).
 - Deepen the tools beyond three lessons each, starting with Word, PowerPoint and Outlook (section 13).
-- Add the timed challenge mode.
-- Server hardening for public use (verification email, password reset, privacy notice).
+- Add a harder multi-skill challenge mode (the per-lesson speed run already exists).
+- Run the cloud mode against the real Supabase and Vercel and fix whatever differs from the simulation (see `SETUP-SUPABASE.md`, step 8).
+- Server-side scoring if certificates or badges are ever offered.
 ## 10. Known limitations
 
 - **Copilot is simulated.** The Copilot assistant is a deterministic rule-based practice tool. Real Copilot output varies and is far richer; the lessons teach prompt habits (goal, context, audience, format, grounding, refining, checking the result), which transfer, but the exact replies do not.
@@ -262,15 +275,14 @@ The final seven tools (Forms, Power Automate, Planner, Loop, Power BI, Power App
 - One purpose per page; lessons are one page each; the simulator is the only interactive area.
 - Feedback teaches logic: wrong-but-plausible answers trigger a `warn` explaining why, rather than only failing.
 - Unguided tasks use different data to prevent memorising the guided one.
-- Quiz option 0 is always the correct answer in the data (`a: 0`), which is visible to anyone reading the source. If this matters, shuffle options in `lesson.js` before rendering (not yet implemented).
 
 ## 13. After all 19 tools: planned improvements (owner's "harder things")
 
-- A **timed challenge mode**: unguided, multi-skill tasks scored on correctness and speed (the owner's "efficient and effective" goal).
+- **Multi-skill challenges:** the per-lesson speed run exists; a harder mode with new tasks that combine several skills is still to do.
 - More and harder lessons per tool (Excel next: named ranges, structured tables, text and date functions, data validation, multiple sheets, Power Query ideas), harder Word (sections, TOC, track changes), PowerPoint (animations, transitions), Outlook (rules, calendar), Teams (meetings), and so on.
 - Spaced review: resurface skills the learner scored poorly on (the `attempts` table already stores the data).
 - Server-side scoring for any certification use (scores are currently client-side). Email verification, password reset, account deletion and a privacy notice are done in cloud mode.
-- Shuffle quiz options, add a progress page per tool, add certificates.
+- Certificates or badges, a dedicated progress page per tool, and streaks.
 
 ## 14. File map
 
@@ -282,12 +294,15 @@ api/keepalive.js          Vercel daily job that keeps the free Supabase project 
 vercel.json               static hosting settings, security headers, cron schedule
 SETUP-SUPABASE.md         step-by-step cloud deployment guide
 tests/mock-supabase.js    simulated Supabase used by tests/browser/cloud_mode.py
+tests/make_screenshots.py regenerates public/assets/img/*.png (landing page screenshots)
 tests/browser/*.py        Playwright suites (run from project root)
+improvement-plan.md       the full improvement roadmap
 public/index.html login.html register.html dashboard.html forgot.html reset.html account.html privacy.html
 public/<tool>/index.html lesson.html lessons.js     (all 19 tools: excel word powerpoint outlook teams onenote onedrive sharepoint access project visio publisher forms powerautomate planner loop powerbi powerapps copilot)
 public/assets/css/style.css
-public/assets/js/         app, dashboard, path, lesson, ui, base + one engine file per tool family
+public/assets/js/         theme, lesson-extras, app, dashboard, path, lesson, ui, base + one engine file per tool family
 package.json  Dockerfile  .gitignore  README.md  handoff.md
 ```
+
 
 

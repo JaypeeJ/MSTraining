@@ -1,4 +1,4 @@
--- Run this once in Supabase: SQL Editor -> New query -> paste -> Run.
+-- Run this once in Supabase (stages: why, guided, unguided and the optional timed 'challenge' speed run): SQL Editor -> New query -> paste -> Run.
 -- It creates the tables, locks them down with Row Level Security, and adds the three functions the site calls.
 -- Users live in Supabase's own auth.users table (passwords are handled by Supabase Auth, never by this site).
 
@@ -6,7 +6,7 @@ create table if not exists public.progress (
   user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
   tool    text not null check (tool ~ '^[a-z]{2,20}$'),
   lesson  text not null check (lesson ~ '^[A-Za-z0-9_-]{1,40}$'),
-  stage   text not null check (stage in ('why','guided','unguided')),
+  stage   text not null check (stage in ('why','guided','unguided','challenge')),
   best    integer not null check (best between 0 and 100),
   updated timestamptz not null default now(),
   primary key (user_id, tool, lesson, stage)
@@ -17,7 +17,7 @@ create table if not exists public.attempts (
   user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
   tool    text not null check (tool ~ '^[a-z]{2,20}$'),
   lesson  text not null check (lesson ~ '^[A-Za-z0-9_-]{1,40}$'),
-  stage   text not null check (stage in ('why','guided','unguided')),
+  stage   text not null check (stage in ('why','guided','unguided','challenge')),
   score   integer not null check (score between 0 and 100),
   seconds integer not null check (seconds between 0 and 86400),
   steps   integer not null check (steps between 0 and 10000),
@@ -65,3 +65,9 @@ revoke all on function public.delete_account() from public, anon;
 grant execute on function public.save_progress(text,text,text,int,int,int) to authenticated;
 grant execute on function public.delete_account() to authenticated;
 grant execute on function public.ping() to anon, authenticated;
+
+-- Upgrade for projects created before the timed 'challenge' (speed run) stage existed. Safe to run again.
+alter table public.progress drop constraint if exists progress_stage_check;
+alter table public.progress add constraint progress_stage_check check (stage in ('why','guided','unguided','challenge'));
+alter table public.attempts drop constraint if exists attempts_stage_check;
+alter table public.attempts add constraint attempts_stage_check check (stage in ('why','guided','unguided','challenge'));

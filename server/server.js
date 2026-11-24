@@ -61,7 +61,7 @@ const startSession = (res, uid, code, body) => {
 const userOf = req => { const t = cookies(req).sid; return t ? q.session.get(sha(t), Date.now()) : null; };
 
 // ---- API
-const STAGES = ['why', 'guided', 'unguided'];
+const STAGES = ['why', 'guided', 'unguided', 'challenge'];
 async function api(req, res, route) {
   if (req.method === 'POST' && !String(req.headers['content-type'] || '').includes('application/json'))
     return send(res, 415, { error: 'Unsupported request.' });
