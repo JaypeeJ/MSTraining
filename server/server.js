@@ -111,7 +111,7 @@ async function api(req, res, route) {
 // ---- static files
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' };
 const SEC = {
-  'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'" + (process.env.CSP_CONNECT ? ' ' + process.env.CSP_CONNECT : '') + "; frame-ancestors 'none'",
+  'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://*.supabase.co" + (process.env.CSP_CONNECT ? ' ' + process.env.CSP_CONNECT : '') + "; frame-ancestors 'none'",
   'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin',
   ...(PROD ? { 'Strict-Transport-Security': 'max-age=31536000' } : {}),
 };
