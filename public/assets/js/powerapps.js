@@ -1,5 +1,7 @@
 // Power Apps-style simulator: controls, properties as formulas (a small Power Fx), and Play mode. Model works without a browser.
 (function () {
+  const AppUI_localise = html => (typeof window !== 'undefined' && window.AppUI_localise ? window.AppUI_localise(html) : String(html));
+
   const Base = typeof module !== 'undefined' ? require('./base.js') : window.SimBase;
   const E = s => String(s).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
   const RE = /"(?:[^"]|"")*"|[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?|\d+(?:\.\d+)?|&|\+|\(|\)|,|;|\S/g, ICON = { Label: 'A', TextInput: '▭', Button: '▢' };
@@ -63,7 +65,7 @@
     refresh() { this.scr.querySelectorAll('[data-t]').forEach(el => { const c = this.controls.find(x => x.id === +el.dataset.t); if (c) { const s = this.shown(c); el.textContent = s === '#Error' ? '⚠ error' : s; } }); }
     render() {
       if (!this.root) return;
-      this.tree.innerHTML = '<h5>Tree view</h5><div class="muted">Screen1</div>' + this.controls.map(c => `<div class="ti ${c.id === this.sel ? 'on' : ''}" data-id="${c.id}">${ICON[c.type]} ${c.name}</div>`).join('');
+      this.tree.innerHTML = AppUI_localise('<h5>Tree view</h5><div class="muted">Screen1</div>' + this.controls.map(c => `<div class="ti ${c.id === this.sel ? 'on' : ''}" data-id="${c.id}">${ICON[c.type]} ${c.name}</div>`).join(''));
       this.scr.innerHTML = this.controls.map(c => {
         const s = this.shown(c), txt = s === '#Error' ? '⚠ error' : E(s);
         if (c.type === 'TextInput') return `<div class="pc ${c.id === this.sel && !this.play ? 'on' : ''}" data-c="${c.id}">${this.play ? `<input data-in="${c.name}" value="${E(c.name in this.inputs ? this.inputs[c.name] : s === '#Error' ? '' : s)}" aria-label="${c.name}">` : `<input value="${s === '#Error' ? '' : E(s)}" disabled aria-label="${c.name}">`}</div>`;
@@ -74,7 +76,7 @@
       this.scr.insertAdjacentHTML('beforeend', `<div class="pa-data" aria-label="Data">${Object.entries(this.tables || {}).map(([n, rows]) => `<b>${E(n)}</b><table><tr>${Object.keys(rows[0] || {}).map(k => `<th>${E(k)}</th>`).join('')}</tr>${rows.map(r => `<tr>${Object.values(r).map(v => `<td>${E(v)}</td>`).join('')}</tr>`).join('')}</table>`).join('')}${Object.entries(this.collections || {}).map(([n, rows]) => `<div><b>Collection ${E(n)}:</b> ${rows.map(r => E(r.title || r.id)).join(', ') || 'empty'}</div>`).join('')}</div>`);
       const c = this.controls.find(x => x.id === this.sel);
       const allowed = c ? Object.keys(c.props).filter(k => ['Text', 'OnSelect', 'Items'].includes(k)) : ['Text', 'OnSelect'];
-      this.ps.innerHTML = ['Text', 'OnSelect', 'Items'].filter(k => allowed.includes(k)).map(k => `<option>${k}</option>`).join('');
+      this.ps.innerHTML = AppUI_localise(['Text', 'OnSelect', 'Items'].filter(k => allowed.includes(k)).map(k => `<option>${k}</option>`).join(''));
       if (!allowed.includes(this.prop)) this.prop = allowed[0] || 'Text';
       this.ps.value = this.prop; this.fx.value = c ? c.props[this.prop] : ''; this.fx.disabled = this.play || !c; this.ps.disabled = this.play;
       this.nt.hidden = !this.notice; this.nt.textContent = this.notice;

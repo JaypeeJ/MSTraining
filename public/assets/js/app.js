@@ -15,14 +15,19 @@ async function legacyApi(path, body) {
 
 // ---- cloud mode (Supabase REST: Auth at /auth/v1, database at /rest/v1)
 const store = { get() { try { return JSON.parse(localStorage.getItem(SKEY)); } catch { return null; } }, set(s) { localStorage.setItem(SKEY, JSON.stringify(s)); }, clear() { localStorage.removeItem(SKEY); } };
+// Sign-in and sign-up messages. Shown in the visitor's language when a translation exists, otherwise in English.
+function msgT(key, fallback) { return window.I18N ? I18N.t(key) : fallback; }
 function friendly(d, status) {
   const code = d.error_code || d.code || '', raw = d.msg || d.message || d.error_description || d.error || '';
-  if (code === 'email_not_confirmed' || /not confirmed/i.test(raw)) return 'Please confirm your email first. Check your inbox for the link.';
-  if (code === 'invalid_credentials' || /invalid login/i.test(raw)) return 'Email or password is incorrect.';
-  if (code === 'user_already_exists' || /already registered/i.test(raw)) return 'That email is already registered. Try logging in.';
-  if (status === 429 || /rate.?limit/i.test(code)) return 'Too many attempts. Please wait a few minutes and try again.';
-  if (code === 'weak_password') return raw || 'Choose a stronger password (at least 8 characters).';
-  return raw || 'Something went wrong. Try again.';
+  // A suspended or banned account cannot sign in. Supabase's wording for this is not confirmed here, so we match its code and the word 'banned'.
+  // The message does not say which, because the learner page cannot see the administrator's reason.
+  if (code === 'user_banned' || /banned/i.test(raw)) return msgT('auth.err.suspended', 'This account cannot sign in right now. Contact the site administrator.');
+  if (code === 'email_not_confirmed' || /not confirmed/i.test(raw)) return msgT('auth.err.confirm', 'Please confirm your email first. Check your inbox for the link.');
+  if (code === 'invalid_credentials' || /invalid login/i.test(raw)) return msgT('auth.err.invalid', 'Email or password is incorrect.');
+  if (code === 'user_already_exists' || /already registered/i.test(raw)) return msgT('auth.err.exists', 'That email is already registered. Try logging in.');
+  if (status === 429 || /rate.?limit/i.test(code)) return msgT('auth.err.rate', 'Too many attempts. Please wait a few minutes and try again.');
+  if (code === 'weak_password') return raw || msgT('auth.err.weak', 'Choose a stronger password (at least 8 characters).');
+  return raw || msgT('auth.err.generic', 'Something went wrong. Try again.');
 }
 async function sb(path, { method = 'GET', body, token, headers = {} } = {}) {
   const r = await fetch(CFG.supabaseUrl.replace(/\/$/, '') + path, { method, headers: { apikey: CFG.supabaseAnonKey, Authorization: 'Bearer ' + (token || CFG.supabaseAnonKey), 'Content-Type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });

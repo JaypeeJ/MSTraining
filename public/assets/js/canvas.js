@@ -1,5 +1,7 @@
 // Canvas simulator for Visio (shapes + connectors) and Publisher (boxes, align, master page). Model works without a browser.
 (function () {
+  const AppUI_localise = html => (typeof window !== 'undefined' && window.AppUI_localise ? window.AppUI_localise(html) : String(html));
+
   const Base = typeof module !== 'undefined' ? require('./base.js') : window.SimBase;
   const E = s => String(s).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
   const SIZE = { start: [120, 50], process: [130, 56], decision: [130, 80], text: [170, 50], picture: [120, 80], shape: [110, 60] };
@@ -82,7 +84,7 @@
       const el = this.app.querySelector('.cv-data'); if (!el) return; const o = this.objsSel()[0];
       if (!o) { el.innerHTML = '<h5>Shape data</h5><p class="muted">Select a shape to see and add its data.</p>'; return; }
       const rows = Object.entries(o.data || {}).map(([k, v]) => `<div class="sdr"><b>${k}</b> ${String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))}</div>`).join('');
-      el.innerHTML = `<h5>Shape data: ${String(o.text || o.kind).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))}</h5>${rows || '<p class="muted">No data yet.</p>'}<form class="sdf"><input name="k" placeholder="name, e.g. owner" aria-label="Data name"><input name="v" placeholder="value" aria-label="Data value"><button type="submit">Add</button></form>`;
+      el.innerHTML = AppUI_localise(`<h5>Shape data: ${String(o.text || o.kind).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))}</h5>${rows || '<p class="muted">No data yet.</p>'}<form class="sdf"><input name="k" placeholder="name, e.g. owner" aria-label="Data name"><input name="v" placeholder="value" aria-label="Data value"><button type="submit">Add</button></form>`);
       const f = el.querySelector('form'); f.addEventListener('submit', e => { e.preventDefault(); const k = f.elements.k.value, v = f.elements.v.value; this.setData(o.id, k, v); });
     }
     orphanNote() { const x = this.orphans(); return x.length ? 'Not connected: ' + x.join(', ') : ''; }
@@ -114,11 +116,11 @@
         else shp = `<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" fill="${o.kind === 'shape' ? '#cfe3f7' : '#e8eefc'}" stroke="${st}" stroke-width="2"/>`;
         s += `<g data-o="${o.id}"${dim}>${shp}<text x="${cx}" y="${cy + 4}" font-size="${o.kind === 'text' ? 15 : 13}" text-anchor="middle">${E(o.text || (o.kind === 'picture' ? 'Picture' : ''))}</text>${this.pend === o.id ? `<rect x="${o.x - 3}" y="${o.y - 3}" width="${o.w + 6}" height="${o.h + 6}" fill="none" stroke="#c26a1b" stroke-width="2"/>` : ''}</g>`;
       });
-      this.svg.innerHTML = s;
+      this.svg.innerHTML = AppUI_localise(s);
       this.app.querySelectorAll('[data-k]').forEach(b => b.classList.toggle('on', this.tool === 'place:' + b.dataset.k));
       this.app.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', this.tool === b.dataset.tool));
       const mb = this.app.querySelector('[data-master]'); if (mb) mb.classList.toggle('on', this.mastering);
-      if (this.pg) this.pg.innerHTML = Array.from({ length: this.pages }, (_, i) => `<button data-p="${i + 1}" class="${!this.mastering && this.page === i + 1 ? 'on' : ''}">Page ${i + 1}</button>`).join('') + '<button data-addpage>+ Add page</button>';
+      if (this.pg) this.pg.innerHTML = AppUI_localise(Array.from({ length: this.pages }, (_, i) => `<button data-p="${i + 1}" class="${!this.mastering && this.page === i + 1 ? 'on' : ''}">Page ${i + 1}</button>`).join('') + '<button data-addpage>+ Add page</button>');
       this.renderMove(); this.renderData(); const on = this.orphanNote() || this.printNote(); this.app.querySelector('.rd').textContent = on || 'Ready';
       this.app.querySelector('.rd').textContent = this.tool.startsWith('place:') ? 'Click to place' : this.tool === 'connect' ? (this.pend ? 'Click the shape to connect to' : 'Connector tool: click a shape to start') : this.mastering ? 'Master page' : 'Ready';
     }

@@ -1,5 +1,7 @@
 // Access-style simulator: tables, relationships, queries. Model works without a browser.
 (function () {
+  const AppUI_localise = html => (typeof window !== 'undefined' && window.AppUI_localise ? window.AppUI_localise(html) : String(html));
+
   const Base = typeof module !== 'undefined' ? require('./base.js') : window.SimBase;
   const E = s => String(s).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
   const TYPES = ['AutoNumber', 'Short Text', 'Number', 'Date/Time', 'Yes/No'];
@@ -79,7 +81,7 @@
     tbl(h, rows) { return `<table class="ds"><tr>${h.map(x => `<th>${E(x)}</th>`).join('')}</tr>${rows.map(r => `<tr>${r.map(v => `<td>${E(v)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${h.length}" class="muted">No records</td></tr>`}</table>`; }
     render() {
       if (!this.root) return;
-      this.nav.innerHTML = '<h5>Tables</h5>' + Object.keys(this.tables).map(t => `<div class="ni ${this.open === t ? 'on' : ''}" data-t="${E(t)}">▦ ${E(t)}</div>`).join('') + '<h5>Queries</h5>' + (Object.keys(this.queries).map(q => `<div class="ni" data-q="${E(q)}">⌕ ${E(q)}</div>`).join('') || '<div class="muted">None yet</div>') + (this.rels.length ? `<h5>Relationships</h5>${this.rels.map(r => `<div class="muted">${E(r.parent)} 1—∞ ${E(r.child)}${r.enforce ? ' ✓' : ''}</div>`).join('')}` : '');
+      this.nav.innerHTML = AppUI_localise('<h5>Tables</h5>' + Object.keys(this.tables).map(t => `<div class="ni ${this.open === t ? 'on' : ''}" data-t="${E(t)}">▦ ${E(t)}</div>`).join('') + '<h5>Queries</h5>' + (Object.keys(this.queries).map(q => `<div class="ni" data-q="${E(q)}">⌕ ${E(q)}</div>`).join('') || '<div class="muted">None yet</div>') + (this.rels.length ? `<h5>Relationships</h5>${this.rels.map(r => `<div class="muted">${E(r.parent)} 1—∞ ${E(r.child)}${r.enforce ? ' ✓' : ''}</div>`).join('')}` : ''));
       const t = this.tables[this.open];
       this.main.innerHTML = t ? `<h4>${E(this.open)}</h4>` + this.tbl(t.fields.map(f => (f.pk ? '🔑 ' : '') + f.name + ' (' + f.type + ')'), t.rows.map(r => t.fields.map(f => r[f.name] === undefined ? '' : r[f.name])))
         : this.last ? `<h4>Query result</h4>${this.tbl(this.last.q.fields, this.last.rows)}<div class="qs"><input class="qn" placeholder="Query name" aria-label="Query name"><button data-save>Save query</button></div>` : '<p class="muted">Use Table Design to create a table, Query Design to ask a question, or open a table on the left.</p>';

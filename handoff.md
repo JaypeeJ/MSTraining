@@ -304,5 +304,23 @@ public/assets/js/         theme, lesson-extras, app, dashboard, path, lesson, ui
 package.json  Dockerfile  .gitignore  README.md  handoff.md
 ```
 
+## Languages (how the site chooses a language)
 
+- **English is the default and the source of every text.** Every key must exist in `public/assets/i18n/en.js`, and `server/test.js` fails if a language uses a key English lacks.
+- **French is selected automatically** when the visitor's browser language is French. Other languages are used only when a translation file for them exists and the visitor's browser (or their choice) asks for it.
+- **A visitor can choose a language** with the picker in the header (or on pages without a header, the slot beside the logo). The choice is saved in the browser (`wb.lang`) and overrides the browser setting. Choosing English keeps English on every page.
+- **Interface text** lives in `public/assets/i18n/en.js` and `fr.js`, plus `words.js` (one shared key per simulator label). Simulators translate through `I18N.t` and the shared translator in `ui.js`.
+- **Lesson text** lives in `public/assets/lessons-fr/<tool>.fr.js` and is applied by `public/assets/js/lesson-fr.js`. Only wording changes. Checks, setups, step targets and quiz answers always come from the English lesson, and the node suite fails if a translation changes the number of steps or quiz options.
+- **Status:** French is complete for the interface of every simulator and for the lesson text of Excel, Word and PowerPoint. The lesson text for the other sixteen tools is still English and falls back to English automatically. Terminology and shortcuts need a native reader who uses each tool.
 
+## Suspended and banned accounts (learner sign-in)
+
+- When the admin app suspends or bans an account, Supabase refuses its sign-in. The learner sign-in page then shows
+  "This account cannot sign in right now. Contact the site administrator." (translated in French).
+- The page matches Supabase's error code `user_banned`, or the word "banned" in its message. **Supabase's exact
+  wording for banned accounts has not been confirmed against the live project.** Before release, sign in with a
+  suspended test account on the real site. If the page shows "Email or password is incorrect" instead, add the
+  code Supabase returns to `friendly()` in `public/assets/js/app.js`.
+- The message does not say whether the account is suspended or banned, because the learner page cannot read the
+  administrator's reason.
+- Test: `tests/browser/banned_message.py` (against the mock; emails starting with `banned` are treated as banned).

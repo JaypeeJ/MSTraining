@@ -1,6 +1,9 @@
 // Teams-style channel simulator. Model works without a browser (for tests).
 (function () {
   const E = s => String(s).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
+  // English labels in the markup are swapped for their translation when drawn; the logic keeps its English keys.
+  const TM_WORDS = { "Attach a file": "tm.attachFile", "Cancel": "tm.cancel", "Files": "tm.files", "Invite": "tm.invite", "Meeting title": "tm.meetingTitle", "No files shared in this channel yet": "tm.noFilesYet", "No files.": "tm.noFiles", "No posts yet": "tm.noPosts", "Posts": "tm.posts", "Send": "tm.send", "Start a meeting": "tm.startMeeting", "Start meeting": "tm.startMeetingBtn", "↩ Reply": "tm.reply", "👍 React": "tm.react", "📅 Meet": "tm.meet", "Start a new post": "tm.newPost", "Message": "tm.message", "Attach file": "tm.attachFileT", "Reply": "tm.replyPh", "Cancel reply": "tm.cancelReply", "Give the meeting a title": "tm.needTitle", "Files in #": "tm.filesIn", "shared by": "tm.sharedBy", "Replying to": "tm.replyingTo", "Activity": "tm.tab.activity", "Chat": "tm.tab.chat", "Product Team - Microsoft Teams": "tm.windowTitle" };
+  const localiseT = html => (window.I18N ? String(html).replace(/>([^<>]+)</g, (m, w) => { const k = w.trim(); return TM_WORDS[k] ? '>' + I18N.t(TM_WORDS[k]) + '<' : m; }).replace(/(placeholder|title|aria-label)="([^"]+)"/g, (m, a, v) => (TM_WORDS[v] ? a + '="' + I18N.t(TM_WORDS[v]) + '"' : m)) : String(html));
   class TeamsSim {
     constructor(root, o = {}) { this.root = root; this.onChange = o.onChange || (() => {}); this.steps = 0; this.keys = 0; this.reset(); if (root) this.build(); }
     reset() { this.channels = ['General']; this.people = []; this.posts = []; this.channel = 'General'; this.replying = null; this.pending = []; this.nid = 100; this.files = []; this.tab = 'Chat'; this.meetings = []; }
@@ -34,8 +37,8 @@
       this.input.addEventListener('input', () => this.suggest());
       this.input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (!this.pop.hidden) { const f = this.pop.querySelector('[data-p]'); if (f) return this.pick(f.dataset.p); } this.sendInput(); } });
     }
-    openAttach() { this.app.dialog(`<h4>Attach a file</h4>${this.files.map(f => `<button class="pick" data-tmf="${f}">📄 ${f}</button>`).join('') || '<p>No files.</p>'}<div><button data-close>Cancel</button></div>`); }
-    openMeet() { this.app.dialog(`<h4>Start a meeting</h4><label>Meeting title<input name="mt"></label><fieldset><legend>Invite</legend>${this.people.map(p => `<label class="chk"><input type="checkbox" name="mi" value="${p}"> ${p}</label>`).join('')}</fieldset><div><button class="primary" data-tmmeet>Start meeting</button> <button data-close>Cancel</button></div>`); }
+    openAttach() { this.app.dialog(localiseT(`<h4>Attach a file</h4>${this.files.map(f => `<button class="pick" data-tmf="${f}">📄 ${f}</button>`).join('') || '<p>No files.</p>'}<div><button data-close>Cancel</button></div>`)); }
+    openMeet() { this.app.dialog(localiseT(`<h4>Start a meeting</h4><label>Meeting title<input name="mt"></label><fieldset><legend>Invite</legend>${this.people.map(p => `<label class="chk"><input type="checkbox" name="mi" value="${p}"> ${p}</label>`).join('')}</fieldset><div><button class="primary" data-tmmeet>Start meeting</button> <button data-close>Cancel</button></div>`)); }
     dlgClick(e) {
       if (e.target.closest('[data-close]')) return; const f = e.target.closest('[data-tmf]'); if (f) { this.app.close(); return this.shareFile(f.dataset.tmf); }
       if (e.target.closest('[data-tmmeet]')) { const d = this.app.querySelector('.app-dlg'), title = d.querySelector('[name=mt]').value, who = [...d.querySelectorAll('[name=mi]:checked')].map(x => x.value); this.app.close(); this.inviteMeeting(title, who); }

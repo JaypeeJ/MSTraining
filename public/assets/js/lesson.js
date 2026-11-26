@@ -2,10 +2,10 @@
 (async () => {
   if (!(await requireLogin())) return;
   const T = document.body.dataset.tool, C = CATALOG[T], Sim = window[document.body.dataset.sim], LESSONS = C.lessons;
-  const id = new URLSearchParams(location.search).get('id'), L = LESSONS.find(l => l.id === id);
+  const id = new URLSearchParams(location.search).get('id'), L0 = LESSONS.find(l => l.id === id), L = L0 && window.LessonFR ? LessonFR.apply(T, L0) : L0;
   const main = document.getElementById('main'), nav = document.getElementById('stages');
   if (!L) { main.innerHTML = '<p>Lesson not found. <a href="./">Back to lessons</a></p>'; return; }
-  const idx = LESSONS.indexOf(L), next = LESSONS[idx + 1];
+  const idx = LESSONS.indexOf(L0), next = LESSONS[idx + 1];
   document.title = L.title + ' - ' + C.name; document.getElementById('title').textContent = L.title;
   const esc = v => String(v).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
   const X = (window.LESSON_EXTRAS || {})[T + '/' + id] || {}, ttl = document.getElementById('title');

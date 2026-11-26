@@ -1,5 +1,7 @@
 // Loop-style simulator: one live task list shown on a page and in a Teams chat. Model works without a browser.
 (function () {
+  const AppUI_localise = html => (typeof window !== 'undefined' && window.AppUI_localise ? window.AppUI_localise(html) : String(html));
+
   const Base = typeof module !== 'undefined' ? require('./base.js') : window.SimBase;
   const E = s => String(s).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
   const PEOPLE = ['', 'Ana', 'Ben', 'Cy'];
@@ -38,8 +40,8 @@
     render() {
       if (!this.root) return; const keep = document.activeElement && document.activeElement.dataset ? document.activeElement : null;
       if (keep && keep.dataset.title) return; // do not rebuild while typing a title
-      this.page.innerHTML = this.comps.map(c => this.compHtml(c, 'page')).join('') || '<p class="muted">Add a component to start.</p>';
-      this.chat.innerHTML = this.comps.filter(c => this.shared.includes(c.id)).map(c => this.compHtml(c, 'chat')).join('') || '<p class="muted">Nothing shared here yet.</p>';
+      this.page.innerHTML = AppUI_localise(this.comps.map(c => this.compHtml(c, 'page')).join('') || '<p class="muted">Add a component to start.</p>');
+      this.chat.innerHTML = AppUI_localise(this.comps.filter(c => this.shared.includes(c.id)).map(c => this.compHtml(c, 'chat')).join('') || '<p class="muted">Nothing shared here yet.</p>');
       this.app.querySelector('.rd').textContent = `${this.comps.length} component${this.comps.length === 1 ? '' : 's'}`;
     }
   }

@@ -1,5 +1,7 @@
 // Step-builder simulator for Forms (questions) and Power Automate (trigger, actions, condition, test run). Model works without a browser.
 (function () {
+  const AppUI_localise = html => (typeof window !== 'undefined' && window.AppUI_localise ? window.AppUI_localise(html) : String(html));
+
   const Base = typeof module !== 'undefined' ? require('./base.js') : window.SimBase;
   const E = s => String(s).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
   const ACTS = ['Do nothing', 'Start approval', 'Send an email', 'Post a message in Teams', 'Create a task in Planner'];
@@ -108,7 +110,7 @@
     }
     render() {
       if (!this.root) return; const forms = this.cfg.kind === 'forms';
-      this.list.innerHTML = this.items.map((it, n) => `<div class="sc"><div class="sch"><b>${forms ? n + 1 + '. ' : ''}${this.S.names[it.type]}</b><button data-rm="${it.id}" aria-label="Remove">✕</button></div>${this.S.fields[it.type].map(f => this.fieldHtml(it, f)).join('')}${forms ? this.branchHtml(it) : ''}${forms && it.type === 'choice' ? this.quizHtml(it) : ''}${!forms ? this.failHtml(it) : ''}${!forms && it.type !== 'trigger' ? `<div class="mvs"><button data-up="${it.id}" aria-label="Move up">↑ Move up</button><button data-down="${it.id}" aria-label="Move down">↓ Move down</button></div>` : ''}</div>`).join('') || `<p class="muted">${forms ? 'Add your first question.' : 'Start by adding a trigger.'}</p>`;
+      this.list.innerHTML = AppUI_localise(this.items.map((it, n) => `<div class="sc"><div class="sch"><b>${forms ? n + 1 + '. ' : ''}${this.S.names[it.type]}</b><button data-rm="${it.id}" aria-label="Remove">✕</button></div>${this.S.fields[it.type].map(f => this.fieldHtml(it, f)).join('')}${forms ? this.branchHtml(it) : ''}${forms && it.type === 'choice' ? this.quizHtml(it) : ''}${!forms ? this.failHtml(it) : ''}${!forms && it.type !== 'trigger' ? `<div class="mvs"><button data-up="${it.id}" aria-label="Move up">↑ Move up</button><button data-down="${it.id}" aria-label="Move down">↓ Move down</button></div>` : ''}</div>`).join('') || `<p class="muted">${forms ? 'Add your first question.' : 'Start by adding a trigger.'}</p>`);
       this.extra.innerHTML = forms ? `${this.resultsHtml()}<div class="sx"><h5>Settings</h5><label class="chk"><input type="checkbox" data-s="orgOnly" ${this.settings.orgOnly ? 'checked' : ''}> Only people in my organization can respond</label><label class="chk"><input type="checkbox" data-s="onePerPerson" ${this.settings.onePerPerson ? 'checked' : ''}> One response per person</label><label>Close date<input type="date" data-s="closeDate" value="${E(this.settings.closeDate)}"></label></div>`
         : `<div class="sx"><h5>Test the flow</h5><label>Amount<input data-in="Amount" value="${E(this.inp.Amount)}"></label><label>Status<input data-in="Status" value="${E(this.inp.Status)}"></label><button data-test class="primary">Test</button>${this.run ? `<p class="${this.run.ok ? 'ok' : 'bad'}" role="status">${this.run.ok ? '✔ Flow ran successfully' + (this.run.path ? ' (took the ' + this.run.path.toUpperCase() + ' branch)' : '') : '✖ ' + E(this.run.error)}</p>` : ''}</div>`;
       if (!forms) this.extra.querySelectorAll('[data-in]').forEach(i => i.addEventListener('input', () => (this.inp[i.dataset.in] = i.value)));

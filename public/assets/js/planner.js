@@ -1,5 +1,7 @@
 // Planner-style board simulator. Model works without a browser.
 (function () {
+  const AppUI_localise = html => (typeof window !== 'undefined' && window.AppUI_localise ? window.AppUI_localise(html) : String(html));
+
   const Base = typeof module !== 'undefined' ? require('./base.js') : window.SimBase;
   const E = s => String(s).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
   const PEOPLE = ['', 'Ana', 'Ben', 'Cy'], PROG = ['Not started', 'In progress', 'Completed'], PRI = ['Low', 'Medium', 'Important', 'Urgent'];
@@ -36,7 +38,7 @@
     matchesVisible(t) { return this.filter(this.activeFilter, '2026-11-19').includes(t.id); }
     render() {
       if (!this.root) return; const ini = n => (n ? n[0] : '');
-      this.board.innerHTML = `<div class="pfilt"><button data-f="overdue" class="${this.activeFilter && this.activeFilter.overdue ? 'on' : ''}">Overdue</button>${['Ana', 'Ben', 'Cy'].map(w => `<button data-f="who:${w}" class="${this.activeFilter && this.activeFilter.who === w ? 'on' : ''}">${w}</button>`).join('')}<button data-f="clear">Show all</button></div>` + this.buckets.map(b => `<div class="pcol" data-b="${E(b)}"><h4>${E(b)}</h4><input class="padd" data-add="${E(b)}" placeholder="+ Add task" aria-label="Add task to ${E(b)}">${this.tasks.filter(t => t.bucket === b && (!this.activeFilter || this.matchesVisible(t))).map(t => `<div class="pcard ${t.progress === 'Completed' ? 'dn' : ''}" data-t="${t.id}" draggable="true"><b>${E(t.title)}</b><div class="pm"><span class="pri p-${t.priority}">${t.priority}</span>${t.due ? `<span>📅 ${E(t.due)}</span>` : ''}<span>${t.progress}</span>${t.assignee ? `<span class="av" title="${t.assignee}">${ini(t.assignee)}</span>` : ''}</div></div>`).join('')}</div>`).join('');
+      this.board.innerHTML = AppUI_localise(`<div class="pfilt"><button data-f="overdue" class="${this.activeFilter && this.activeFilter.overdue ? 'on' : ''}">Overdue</button>${['Ana', 'Ben', 'Cy'].map(w => `<button data-f="who:${w}" class="${this.activeFilter && this.activeFilter.who === w ? 'on' : ''}">${w}</button>`).join('')}<button data-f="clear">Show all</button></div>` + this.buckets.map(b => `<div class="pcol" data-b="${E(b)}"><h4>${E(b)}</h4><input class="padd" data-add="${E(b)}" placeholder="+ Add task" aria-label="Add task to ${E(b)}">${this.tasks.filter(t => t.bucket === b && (!this.activeFilter || this.matchesVisible(t))).map(t => `<div class="pcard ${t.progress === 'Completed' ? 'dn' : ''}" data-t="${t.id}" draggable="true"><b>${E(t.title)}</b><div class="pm"><span class="pri p-${t.priority}">${t.priority}</span>${t.due ? `<span>📅 ${E(t.due)}</span>` : ''}<span>${t.progress}</span>${t.assignee ? `<span class="av" title="${t.assignee}">${ini(t.assignee)}</span>` : ''}</div></div>`).join('')}</div>`).join(''));
       this.app.querySelector('.rd').textContent = `${this.tasks.length} task${this.tasks.length === 1 ? '' : 's'}`;
     }
   }

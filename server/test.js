@@ -361,6 +361,7 @@ const server = require('./server'), Sheet = require('../public/assets/js/sheet.j
     const used = new Set(); const walk = d => fsx.readdirSync(d, { withFileTypes: true }).forEach(e => { const f = pth.join(d, e.name); if (e.isDirectory()) walk(f); else if (f.endsWith('.html')) { for (const m of fsx.readFileSync(f, 'utf8').matchAll(/data-i18n(?:-attr)?="([^"]+)"/g)) m[1].split(',').forEach(p => used.add(p.includes(':') ? p.split(':')[1].trim() : p.trim())); } });
     walk(pth.join(__dirname, '..', 'public'));
     const undefinedKeys = [...used].filter(k => !en.includes(k)); assert.deepStrictEqual(undefinedKeys, [], 'pages use keys that English does not define');
+    for (const lang of Object.keys(window.I18N_MESSAGES)) { const tiny = Object.entries(window.I18N_MESSAGES[lang]).filter(([k, v]) => String(v).length < 2 && !/^[^A-Za-z0-9]+$/.test(v)).map(([k]) => k); assert.deepStrictEqual(tiny, [], lang + ' has values too short to be words'); }
     ok(`language: ${Object.keys(window.I18N_MESSAGES).length} languages, ${en.length} English keys, ${used.size} keys used on pages, none undefined`);
     delete global.window;
   }
@@ -377,6 +378,27 @@ const server = require('./server'), Sheet = require('../public/assets/js/sheet.j
     // the sheet calculates a French formula to the same value as the English one
     global.FormulaNames = FNM; const sh = new Sheet(null); sh.load({ B1: 40, B2: 3, B3: '=SOMME(B1;B2)', B4: '=SUM(B1,B2)' }); delete global.FormulaNames;
     assert.strictEqual(sh.v('B3'), 43); assert.strictEqual(sh.v('B4'), 43); ok('French and English formulas give the same value in the sheet');
+  }
+  // Lesson translations: a French layer may change wording, but never the steps, quiz options, checks or scoring
+  {
+    const fsx = require('fs'), pth = require('path');
+    const dir = pth.join(__dirname, '..', 'public', 'assets', 'lessons-fr');
+    for (const f of fsx.readdirSync(dir)) {
+      global.window = {}; require(pth.join(dir, f));
+      const tool = f.replace('.fr.js', ''), tl = require('../public/' + tool + '/lessons.js'), table = window.LESSON_FR[tool] || {};
+      for (const id of Object.keys(table)) {
+        const L = tl.find(x => x.id === id); assert.ok(L, tool + '/' + id + ' translated but not in English');
+        const t = table[id];
+        for (const st of ['guided', 'unguided']) if (t[st] && Array.isArray(t[st].steps)) assert.strictEqual(t[st].steps.length, L[st].steps.length, tool + '/' + id + ' ' + st + ' has a different number of steps');
+        if (t.quiz) assert.strictEqual(t.quiz.opts.length, L.quiz.opts.length, tool + '/' + id + ' quiz options differ in number');
+        for (const [field, html] of [['why', t.why], ['real', t.real]].concat(['guided', 'unguided'].map(st => [st + '.task', t[st] && t[st].task]))) {
+          if (typeof html !== 'string') continue;
+          assert.ok(!/<[a-z]+ </.test(html) && (html.match(/<b>/g) || []).length === (html.match(/<\/b>/g) || []).length && (html.match(/<p>/g) || []).length === (html.match(/<\/p>/g) || []).length, tool + '/' + id + ' ' + field + ' has malformed markup');
+        }
+      }
+      delete global.window;
+    }
+    ok('lesson translations: step counts and quiz option counts match the English lessons');
   }
   // Teams: reactions, file sharing and meetings (new lessons)
   const TMS = require('../public/assets/js/teams.js'), TML = byId(require('../public/teams/lessons.js'));

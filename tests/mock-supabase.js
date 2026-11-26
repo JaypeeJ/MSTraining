@@ -39,6 +39,8 @@ function start(port, opts = {}) {
           const u = users.get(String(b.email || '').toLowerCase());
           if (!u || u.pass !== b.password) return send(res, 400, { code: 400, error_code: 'invalid_credentials', msg: 'Invalid login credentials' });
           if (!u.confirmed) return send(res, 400, { code: 400, error_code: 'email_not_confirmed', msg: 'Email not confirmed' });
+          // Test hook: an account whose email starts with 'banned' is treated as suspended or banned by an administrator.
+          if (u.email.startsWith('banned')) return send(res, 400, { code: 400, error_code: 'user_banned', msg: 'User is banned' });
           return send(res, 200, session(u));
         }
         if (url.searchParams.get('grant_type') === 'refresh_token') {
