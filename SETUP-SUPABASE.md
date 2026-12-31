@@ -10,7 +10,7 @@ This is the cloud version. Supabase handles **login** (passwords, email confirma
 
 ## 2. Create the tables
 1. Open the **SQL Editor**, click **New query**, paste the whole of `supabase/schema.sql`, and click **Run**.
-2. Open the **Table Editor**. You should see `progress` and `attempts`, each marked as having **RLS enabled**. If RLS is not enabled, stop and re-run the script.
+2. Open the **Table Editor**. You should see `training_progress` and `training_attempts`, each marked as having **RLS enabled**. If RLS is not enabled, stop and re-run the script.
 
 If you ran an older version of `schema.sql` earlier, run the new one again. It is safe to repeat and it upgrades the tables for the timed speed-run stage.
 
@@ -48,7 +48,7 @@ Free Supabase projects pause after a week of inactivity (your data is kept, but 
 
 ## 8. First-deploy checklist
 - [ ] Register with a real email and receive the confirmation email. Click it and land on the dashboard.
-- [ ] Complete one lesson. In the Supabase **Table Editor**, open `progress` and `attempts` and check a row appeared.
+- [ ] Complete one lesson. In the Supabase **Table Editor**, open `training_progress` and `training_attempts` and check a row appeared.
 - [ ] Log out and back in. The progress is still shown.
 - [ ] Register a **second** account. It must show an empty dashboard (it must not see the first person's data).
 - [ ] Use **Forgot your password?** and check the reset email arrives and the new password works.

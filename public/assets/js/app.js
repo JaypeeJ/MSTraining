@@ -70,12 +70,12 @@ async function cloudApi(path, body) {
     case 'logout': { const t = store.get(); if (t) { try { await sb('/auth/v1/logout?scope=local', { method: 'POST', token: t.access_token }); } catch {} } store.clear(); return { ok: true }; }
     case 'me': { await authed(); return { user: meOf(store.get().user) }; }
     case 'progress':
-      if (body) { await rest('/rest/v1/rpc/save_progress', { method: 'POST', body: { p_tool: body.tool, p_lesson: body.lesson, p_stage: body.stage, p_score: body.score, p_seconds: body.seconds, p_steps: body.steps } }); return { ok: true }; }
-      return { progress: await rest('/rest/v1/progress?select=tool,lesson,stage,best,updated'), attempts: await rest('/rest/v1/attempts?select=tool,lesson,stage,score,seconds,steps,created&order=created.desc&limit=20') };
+      if (body) { await rest('/rest/v1/rpc/training_save_progress', { method: 'POST', body: { p_tool: body.tool, p_lesson: body.lesson, p_stage: body.stage, p_score: body.score, p_seconds: body.seconds, p_steps: body.steps } }); return { ok: true }; }
+      return { progress: await rest('/rest/v1/training_progress?select=tool,lesson,stage,best,updated'), attempts: await rest('/rest/v1/training_attempts?select=tool,lesson,stage,score,seconds,steps,created&order=created.desc&limit=20') };
     case 'forgot': await sb('/auth/v1/recover?redirect_to=' + encodeURIComponent(location.origin + '/reset.html'), { method: 'POST', body: { email: body.email.trim() } }); return { ok: true };
     case 'resend': await sb('/auth/v1/resend', { method: 'POST', body: { type: 'signup', email: (body.email || '').trim() } }); return { ok: true };
     case 'reset': { const t = await accessToken(); if (!t) throw new Error('This reset link is no longer valid. Please request a new one.'); await sb('/auth/v1/user', { method: 'PUT', token: t, body: { password: body.password } }); return { ok: true }; }
-    case 'deleteAccount': await rest('/rest/v1/rpc/delete_account', { method: 'POST', body: {} }); store.clear(); return { ok: true };
+    case 'deleteAccount': await rest('/rest/v1/rpc/training_delete_account', { method: 'POST', body: {} }); store.clear(); return { ok: true };
     default: throw new Error('Not available.');
   }
 }

@@ -57,11 +57,11 @@ function start(port, opts = {}) {
       if (p === '/auth/v1/recover' && m === 'POST') { const email = String(b.email || '').toLowerCase(); if (users.has(email)) mail.push({ type: 'recovery', email, redirect: url.searchParams.get('redirect_to') }); return send(res, 200, {}); }
       if (p === '/auth/v1/resend' && m === 'POST') { mail.push({ type: 'resend', email: b.email }); return send(res, 200, {}); }
       // REST (Row Level Security: only the signed-in user's own rows)
-      if (p === '/rest/v1/progress' && m === 'GET') { const w = who(req); return send(res, 200, w.u ? progress.filter(r => r.user_id === w.u.id).map(({ user_id, ...r }) => r) : []); }
-      if (p === '/rest/v1/attempts' && m === 'GET') { const w = who(req); const lim = +url.searchParams.get('limit') || 1000; return send(res, 200, w.u ? attempts.filter(r => r.user_id === w.u.id).sort((a, c) => c.id - a.id).slice(0, lim).map(({ user_id, id, ...r }) => r) : []); }
-      if (p === '/rest/v1/rpc/ping') return send(res, 200, 1);
-      if (p === '/rest/v1/rpc/save_progress' && m === 'POST') {
-        const w = who(req); if (w.err || !w.u) return w.err === 'expired' ? jwtErr(res, 'expired') : send(res, 401, { code: '42501', message: 'permission denied for function save_progress' });
+      if (p === '/rest/v1/training_progress' && m === 'GET') { const w = who(req); return send(res, 200, w.u ? progress.filter(r => r.user_id === w.u.id).map(({ user_id, ...r }) => r) : []); }
+      if (p === '/rest/v1/training_attempts' && m === 'GET') { const w = who(req); const lim = +url.searchParams.get('limit') || 1000; return send(res, 200, w.u ? attempts.filter(r => r.user_id === w.u.id).sort((a, c) => c.id - a.id).slice(0, lim).map(({ user_id, id, ...r }) => r) : []); }
+      if (p === '/rest/v1/rpc/training_ping') return send(res, 200, 1);
+      if (p === '/rest/v1/rpc/training_save_progress' && m === 'POST') {
+        const w = who(req); if (w.err || !w.u) return w.err === 'expired' ? jwtErr(res, 'expired') : send(res, 401, { code: '42501', message: 'permission denied for function training_save_progress' });
         const ok = /^[a-z]{2,20}$/.test(b.p_tool) && /^[\w-]{1,40}$/.test(b.p_lesson) && ['why', 'guided', 'unguided', 'challenge'].includes(b.p_stage) && int(b.p_score, 0, 100) && int(b.p_seconds, 0, 86400) && int(b.p_steps, 0, 10000);
         if (!ok) return send(res, 400, { code: '23514', message: 'new row for relation "attempts" violates check constraint' });
         if (attempts.filter(a => a.user_id === w.u.id && a.t > Date.now() - 60000).length >= 30) return send(res, 400, { code: 'P0001', message: 'too many saves, slow down' });
@@ -70,8 +70,8 @@ function start(port, opts = {}) {
         if (ex) { ex.best = Math.max(ex.best, b.p_score); ex.updated = new Date().toISOString(); } else progress.push({ user_id: w.u.id, tool: b.p_tool, lesson: b.p_lesson, stage: b.p_stage, best: b.p_score, updated: new Date().toISOString() });
         return send(res, 204);
       }
-      if (p === '/rest/v1/rpc/delete_account' && m === 'POST') {
-        const w = who(req); if (w.err || !w.u) return send(res, 401, { code: '42501', message: 'permission denied for function delete_account' });
+      if (p === '/rest/v1/rpc/training_delete_account' && m === 'POST') {
+        const w = who(req); if (w.err || !w.u) return send(res, 401, { code: '42501', message: 'permission denied for function training_delete_account' });
         users.delete(w.u.email); progress = progress.filter(r => r.user_id !== w.u.id); attempts = attempts.filter(r => r.user_id !== w.u.id); return send(res, 204);
       }
       send(res, 404, { message: 'not found' });

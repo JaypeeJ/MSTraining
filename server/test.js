@@ -50,13 +50,13 @@ const server = require('./server'), Sheet = require('../public/assets/js/sheet.j
   // Supabase schema safety rules (text checks on supabase/schema.sql)
   const sql = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'schema.sql'), 'utf8').toLowerCase();
   assert.equal((sql.match(/enable row level security/g) || []).length, 2); assert.ok(!/create policy[^;]*for (insert|update|delete|all)/.test(sql)); assert.ok(/for select to authenticated using \(auth\.uid\(\) = user_id\)/.test(sql));
-  assert.ok(/revoke all on function public\.save_progress[^;]*from public, anon/.test(sql) && /grant execute on function public\.save_progress[^;]*to authenticated/.test(sql));
-  assert.ok(/security definer set search_path/.test(sql) && /greatest\(public\.progress\.best, excluded\.best\)/.test(sql) && /too many saves/.test(sql) && /on delete cascade/.test(sql)); ok('schema.sql: RLS on, read-only policies, writes only via guarded functions, best score kept');
+  assert.ok(/revoke all on function public\.training_save_progress[^;]*from public, anon/.test(sql) && /grant execute on function public\.training_save_progress[^;]*to authenticated/.test(sql));
+  assert.ok(/security definer set search_path/.test(sql) && /greatest\(public\.training_progress\.best, excluded\.best\)/.test(sql) && /too many saves/.test(sql) && /on delete cascade/.test(sql)); ok('schema.sql: RLS on, read-only policies, writes only via guarded functions, best score kept');
   // Keep-alive function
   const ka = require('../api/keepalive.js'), fres = () => { const o = {}; o.status = c => { o.code = c; return o; }; o.json = b => { o.body = b; return o; }; return o; };
   const realFetch = global.fetch; let seen; global.fetch = async (u, init) => { seen = { u, init }; return { ok: true, status: 200 }; };
   process.env.SUPABASE_URL = 'https://abc.supabase.co/'; process.env.SUPABASE_ANON_KEY = 'k';
-  let ko = fres(); await ka({ headers: {} }, ko); assert.equal(ko.code, 200); assert.equal(seen.u, 'https://abc.supabase.co/rest/v1/rpc/ping'); assert.equal(seen.init.headers.apikey, 'k');
+  let ko = fres(); await ka({ headers: {} }, ko); assert.equal(ko.code, 200); assert.equal(seen.u, 'https://abc.supabase.co/rest/v1/rpc/training_ping'); assert.equal(seen.init.headers.apikey, 'k');
   process.env.CRON_SECRET = 's'; ko = fres(); await ka({ headers: {} }, ko); assert.equal(ko.code, 401); ko = fres(); await ka({ headers: { authorization: 'Bearer s' } }, ko); assert.equal(ko.code, 200);
   global.fetch = async () => { throw new Error('down'); }; ko = fres(); await ka({ headers: { authorization: 'Bearer s' } }, ko); assert.equal(ko.code, 502);
   delete process.env.SUPABASE_URL; ko = fres(); await ka({ headers: { authorization: 'Bearer s' } }, ko); assert.equal(ko.code, 500);
