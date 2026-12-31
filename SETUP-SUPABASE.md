@@ -37,7 +37,7 @@ Open http://localhost:3000, register, check your email, and complete a lesson.
 ## 6. Deploy on Vercel
 1. Put the project in a GitHub repository and import it in Vercel.
 2. Framework preset **Other**, output directory **public**, no build or install command (`vercel.json` already says this; if Vercel complains, set them in the project settings).
-3. Add three **Environment Variables**: `SUPABASE_URL`, `SUPABASE_ANON_KEY` (used by the daily keep-alive job), and `CRON_SECRET` (any long random text).
+3. Optional: add the environment variable `CRON_SECRET` (any long random text). The daily keep-alive job reads the address and key from `config.js`.
 4. Deploy. Copy the website address and put it into Supabase's **Site URL** and **Redirect URLs** (step 3).
 5. If you use a custom Supabase domain instead of `*.supabase.co`, edit `connect-src` in `vercel.json` to match.
 

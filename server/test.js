@@ -59,7 +59,7 @@ const server = require('./server'), Sheet = require('../public/assets/js/sheet.j
   let ko = fres(); await ka({ headers: {} }, ko); assert.equal(ko.code, 200); assert.equal(seen.u, 'https://abc.supabase.co/rest/v1/rpc/training_ping'); assert.equal(seen.init.headers.apikey, 'k');
   process.env.CRON_SECRET = 's'; ko = fres(); await ka({ headers: {} }, ko); assert.equal(ko.code, 401); ko = fres(); await ka({ headers: { authorization: 'Bearer s' } }, ko); assert.equal(ko.code, 200);
   global.fetch = async () => { throw new Error('down'); }; ko = fres(); await ka({ headers: { authorization: 'Bearer s' } }, ko); assert.equal(ko.code, 502);
-  delete process.env.SUPABASE_URL; ko = fres(); await ka({ headers: { authorization: 'Bearer s' } }, ko); assert.equal(ko.code, 500);
+  delete process.env.SUPABASE_URL; global.fetch = async u => { seen = { u }; return { ok: true, status: 200 }; }; ko = fres(); await ka({ headers: { authorization: 'Bearer s' } }, ko); assert.equal(ko.code, 200); assert.match(seen.u, /^https:\/\/[a-z]{20}\.supabase\.co\/rest\/v1\/rpc\/training_ping$/);
   global.fetch = realFetch; delete process.env.CRON_SECRET; delete process.env.SUPABASE_ANON_KEY; ok('keep-alive: pings the database, checks the cron secret, reports failures');
   // Learning aids: every lesson has a goal, a key idea and two common mistakes
   const XT = require('../public/assets/js/lesson-extras.js'); let nx = 0;
