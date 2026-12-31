@@ -1,0 +1,4 @@
+# The local server must not run on Vercel: the site is static there and talks to Supabase.
+/server
+/tests
+/Dockerfile
